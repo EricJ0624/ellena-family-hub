@@ -47,6 +47,7 @@ const COPY = {
     preparingLoad: '변환 도구를 준비하는 중…',
     preparingConvert: '영상을 mp4로 변환하는 중…',
     preparingCompress: '20MB 이하로 압축하는 중…',
+    preparingUpload: '영상을 저장소에 올리는 중…',
     prepareFailed:
       '이 기기에선 변환이 어려울 수 있습니다. iMovie 등에서 MP4(H.264)로 내보낸 뒤 다시 올려 주세요.',
     stillTooLarge:
@@ -79,6 +80,7 @@ const COPY = {
     preparingLoad: 'Preparing the converter…',
     preparingConvert: 'Converting to mp4…',
     preparingCompress: 'Compressing to 20MB or less…',
+    preparingUpload: 'Uploading to storage…',
     prepareFailed:
       'Conversion may not work on this device. Export as MP4 (H.264) in iMovie or similar, then upload again.',
     stillTooLarge:
@@ -89,6 +91,11 @@ const COPY = {
     publishFailed: 'Could not save the language setting.',
   },
 } as const;
+
+function resolveUploadContentType(file: File): 'video/mp4' | 'video/webm' {
+  if (file.type === 'video/webm' || file.name.toLowerCase().endsWith('.webm')) return 'video/webm';
+  return 'video/mp4';
+}
 
 /**
  * 시스템 관리자 전용 쇼룸 비교.
@@ -240,15 +247,54 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
         return;
       }
 
-      setPrepareStatus(null);
-      const body = new FormData();
-      body.set('widgetKey', key);
-      body.set('lang', previewLang);
-      body.set('file', uploadFile);
-      const response = await fetch('/api/admin/showroom-previews', { method: 'POST', headers, body });
-      const result = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) {
-        setError(result.error ?? text.saveFailed);
+      setPrepareStatus(text.preparingUpload);
+      const contentType = resolveUploadContentType(uploadFile);
+
+      const initResponse = await fetch('/api/admin/showroom-previews', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phase: 'init',
+          widgetKey: key,
+          lang: previewLang,
+          contentType,
+          fileSize: uploadFile.size,
+        }),
+      });
+      const initResult = (await initResponse.json().catch(() => ({}))) as {
+        error?: string;
+        bucket?: string;
+        path?: string;
+        token?: string;
+      };
+      if (!initResponse.ok || !initResult.bucket || !initResult.path || !initResult.token) {
+        setError(initResult.error ?? text.saveFailed);
+        return;
+      }
+
+      const { error: uploadError } = await supabase.storage
+        .from(initResult.bucket)
+        .uploadToSignedUrl(initResult.path, initResult.token, uploadFile, { contentType });
+      if (uploadError) {
+        console.error('쇼룸 미리보기 직접 업로드 오류:', uploadError);
+        setError(text.saveFailed);
+        return;
+      }
+
+      const completeResponse = await fetch('/api/admin/showroom-previews', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phase: 'complete',
+          widgetKey: key,
+          lang: previewLang,
+          storagePath: initResult.path,
+          contentType,
+        }),
+      });
+      const completeResult = (await completeResponse.json().catch(() => ({}))) as { error?: string };
+      if (!completeResponse.ok) {
+        setError(completeResult.error ?? text.saveFailed);
         return;
       }
       await load();

@@ -28,25 +28,42 @@ function isWidgetKey(value: string): value is DashboardWidgetKey {
 
 const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function extensionFor(file: File): string | null {
-  const fromType = ALLOWED_TYPES.get(file.type);
-  if (fromType) return fromType;
-  if (file.type && file.type !== 'application/octet-stream') return null;
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.mp4')) return 'mp4';
-  if (name.endsWith('.webm')) return 'webm';
-  return null;
+function extensionFromContentType(contentType: string): string | null {
+  return ALLOWED_TYPES.get(contentType) ?? null;
 }
 
-async function ensureBucket(supabase: ReturnType<typeof getSupabaseServerClient>) {
+function isOwnedStoragePath(widgetKey: string, lang: string, path: string, extension: string): boolean {
+  const expected = new RegExp(
+    `^${widgetKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/${lang.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/\\d+\\.${extension}$`,
+  );
+  return expected.test(path);
+}
+
+async function ensureBucket(
+  supabase: ReturnType<typeof getSupabaseServerClient>,
+  options?: { alignLimits?: boolean },
+) {
   const { data } = await supabase.storage.getBucket(BUCKET);
-  if (data) return null;
-  const { error } = await supabase.storage.createBucket(BUCKET, {
-    public: false,
-    fileSizeLimit: MAX_BYTES,
-    allowedMimeTypes: [...ALLOWED_TYPES.keys()],
-  });
-  return error;
+  if (!data) {
+    const { error } = await supabase.storage.createBucket(BUCKET, {
+      public: false,
+      fileSizeLimit: MAX_BYTES,
+      allowedMimeTypes: [...ALLOWED_TYPES.keys()],
+    });
+    return error;
+  }
+  if (options?.alignLimits) {
+    // 기존 버킷도 20MB·허용 MIME에 맞춤 (공개/RLS 정책은 변경하지 않음)
+    const { error } = await supabase.storage.updateBucket(BUCKET, {
+      public: false,
+      fileSizeLimit: MAX_BYTES,
+      allowedMimeTypes: [...ALLOWED_TYPES.keys()],
+    });
+    if (error) {
+      console.warn('쇼룸 미리보기 버킷 한도 갱신 경고:', error.message);
+    }
+  }
+  return null;
 }
 
 async function guard(request: NextRequest) {
@@ -114,35 +131,84 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/**
+ * phase=init → Storage signed upload URL 발급 (파일 본문은 API를 거치지 않음)
+ * phase=complete → 업로드된 path만 DB에 기록
+ */
 export async function POST(request: NextRequest) {
   try {
     const user = await guard(request);
     if (user instanceof NextResponse) return user;
 
-    const form = await request.formData();
-    const widgetKey = String(form.get('widgetKey') ?? '');
-    const lang = String(form.get('lang') ?? '');
-    const file = form.get('file');
+    const body = (await request.json().catch(() => null)) as {
+      phase?: unknown;
+      widgetKey?: unknown;
+      lang?: unknown;
+      contentType?: unknown;
+      fileSize?: unknown;
+      storagePath?: unknown;
+    } | null;
 
-    if (!isWidgetKey(widgetKey) || !isValidLang(lang)) {
+    const phase = body?.phase === 'complete' ? 'complete' : body?.phase === 'init' ? 'init' : null;
+    const widgetKey = typeof body?.widgetKey === 'string' ? body.widgetKey : '';
+    const lang = typeof body?.lang === 'string' ? body.lang : '';
+
+    if (!phase || !isWidgetKey(widgetKey) || !isValidLang(lang)) {
       return NextResponse.json({ error: '위젯 또는 언어가 올바르지 않습니다.' }, { status: 400 });
-    }
-    if (!(file instanceof File)) {
-      return NextResponse.json({ error: '영상 파일이 필요합니다.' }, { status: 400 });
-    }
-    const extension = extensionFor(file);
-    if (!extension) {
-      return NextResponse.json({ error: 'mp4 또는 webm 파일만 올릴 수 있습니다.' }, { status: 400 });
-    }
-    if (file.size <= 0 || file.size > MAX_BYTES) {
-      return NextResponse.json({ error: '영상은 20MB 이하만 저장할 수 있습니다.' }, { status: 400 });
     }
 
     const supabase = getSupabaseServerClient();
-    const bucketError = await ensureBucket(supabase);
+    const bucketError = await ensureBucket(supabase, { alignLimits: true });
     if (bucketError) {
       console.error('쇼룸 미리보기 버킷 오류:', bucketError);
       return NextResponse.json({ error: '미리보기 저장소를 준비하지 못했습니다.' }, { status: 500 });
+    }
+
+    if (phase === 'init') {
+      const contentType = typeof body?.contentType === 'string' ? body.contentType : '';
+      const fileSize = typeof body?.fileSize === 'number' ? body.fileSize : NaN;
+      const extension = extensionFromContentType(contentType);
+      if (!extension) {
+        return NextResponse.json({ error: 'mp4 또는 webm 파일만 올릴 수 있습니다.' }, { status: 400 });
+      }
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_BYTES) {
+        return NextResponse.json({ error: '영상은 20MB 이하만 저장할 수 있습니다.' }, { status: 400 });
+      }
+
+      const storagePath = `${widgetKey}/${lang}/${Date.now()}.${extension}`;
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(storagePath);
+      if (error || !data?.token || !data.path) {
+        console.error('쇼룸 미리보기 업로드 URL 오류:', error);
+        return NextResponse.json({ error: '영상을 저장하지 못했습니다.' }, { status: 500 });
+      }
+
+      return NextResponse.json({
+        bucket: BUCKET,
+        path: data.path,
+        token: data.token,
+        contentType,
+      });
+    }
+
+    const storagePath = typeof body?.storagePath === 'string' ? body.storagePath : '';
+    const contentType =
+      typeof body?.contentType === 'string' && ALLOWED_TYPES.has(body.contentType)
+        ? body.contentType
+        : storagePath.endsWith('.webm')
+          ? 'video/webm'
+          : 'video/mp4';
+    const extension = extensionFromContentType(contentType);
+    if (!extension || !isOwnedStoragePath(widgetKey, lang, storagePath, extension)) {
+      return NextResponse.json({ error: '영상 경로가 올바르지 않습니다.' }, { status: 400 });
+    }
+
+    const { data: objectExists, error: objectError } = await supabase.storage.from(BUCKET).exists(storagePath);
+    if (objectError) {
+      console.error('쇼룸 미리보기 객체 확인 오류:', objectError);
+      return NextResponse.json({ error: '영상을 저장하지 못했습니다.' }, { status: 500 });
+    }
+    if (!objectExists) {
+      return NextResponse.json({ error: '업로드된 영상을 찾지 못했습니다.' }, { status: 400 });
     }
 
     const { data: existing, error: existingError } = await supabase
@@ -153,18 +219,6 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     if (existingError) {
       console.error('쇼룸 미리보기 조회 오류:', existingError);
-      return NextResponse.json({ error: '영상을 저장하지 못했습니다.' }, { status: 500 });
-    }
-
-    const storagePath = `${widgetKey}/${lang}/${Date.now()}.${extension}`;
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const contentType = extension === 'webm' ? 'video/webm' : 'video/mp4';
-    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, {
-      contentType,
-      upsert: false,
-    });
-    if (uploadError) {
-      console.error('쇼룸 미리보기 업로드 오류:', uploadError);
       return NextResponse.json({ error: '영상을 저장하지 못했습니다.' }, { status: 500 });
     }
 
