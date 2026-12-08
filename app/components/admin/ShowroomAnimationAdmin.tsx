@@ -8,6 +8,11 @@ import { waitForSupabaseSession } from '@/lib/supabase-session-ready';
 import { LANG_OPTIONS, type LangCode } from '@/lib/language-fonts';
 import { DASHBOARD_WIDGET_KEYS, type DashboardWidgetKey } from '@/lib/widgets/types';
 import { showroomWidgetLabels } from '@/lib/widgets/showroom-widget-labels';
+import {
+  prepareShowroomVideoForUpload,
+  ShowroomVideoPrepareError,
+  type ShowroomVideoPreparePhase,
+} from '@/lib/showroom-video-prepare';
 
 type SavedVideo = {
   id: string;
@@ -37,7 +42,15 @@ const COPY = {
     saveFailed: '영상을 저장하지 못했습니다.',
     deleteFailed: '영상을 삭제하지 못했습니다.',
     fallback: '한국어·영어 외 언어의 지금 연출 문구는 영어로 보입니다.',
-    fileHint: 'mp4 또는 webm, 20MB 이하. 시작부터 끝까지 한 파일입니다.',
+    fileHint:
+      'mp4·webm·mov. 20MB를 넘거나 mov면 자동으로 mp4로 맞춰 올립니다. 시작부터 끝까지 한 파일입니다.',
+    preparingLoad: '변환 도구를 준비하는 중…',
+    preparingConvert: '영상을 mp4로 변환하는 중…',
+    preparingCompress: '20MB 이하로 압축하는 중…',
+    prepareFailed:
+      '이 기기에선 변환이 어려울 수 있습니다. iMovie 등에서 MP4(H.264)로 내보낸 뒤 다시 올려 주세요.',
+    stillTooLarge:
+      '압축 후에도 20MB를 넘습니다. 더 짧게 찍거나 MP4(H.264)로 다시 내보낸 뒤 올려 주세요.',
     publish: '이 언어 사용자에게 이 언어 연출을 보여 주기',
     publishHint: '영상이 있으면 영상을, 코드 연출이 있으면 연출을, 둘 다 없으면 영어 영상 또는 영어 연출을 보여 줍니다.',
     koreanAlways: '한국어 사용자는 항상 한국어 연출을 봅니다.',
@@ -61,7 +74,15 @@ const COPY = {
     saveFailed: 'Could not save the video.',
     deleteFailed: 'Could not delete the video.',
     fallback: 'Current animations for languages other than Korean and English use English copy.',
-    fileHint: 'One mp4 or webm file, up to 20MB, from start to finish.',
+    fileHint:
+      'mp4, webm, or mov. Over 20MB or mov is converted to mp4 automatically. One file from start to finish.',
+    preparingLoad: 'Preparing the converter…',
+    preparingConvert: 'Converting to mp4…',
+    preparingCompress: 'Compressing to 20MB or less…',
+    prepareFailed:
+      'Conversion may not work on this device. Export as MP4 (H.264) in iMovie or similar, then upload again.',
+    stillTooLarge:
+      'Still over 20MB after compression. Use a shorter clip or export MP4 (H.264) again.',
     publish: 'Show this language to people using it',
     publishHint: 'Uses that language’s video, then its animation, then an English video or the English animation.',
     koreanAlways: 'Korean users always see the Korean animation.',
@@ -85,8 +106,15 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [prepareStatus, setPrepareStatus] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [playing, setPlaying] = useState<{ key: DashboardWidgetKey; mode: PlayMode } | null>(null);
+
+  const phaseLabel = (phase: ShowroomVideoPreparePhase) => {
+    if (phase === 'loading') return text.preparingLoad;
+    if (phase === 'compressing') return text.preparingCompress;
+    return text.preparingConvert;
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -185,16 +213,38 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
   const saveFile = async (key: DashboardWidgetKey, file: File) => {
     setBusyKey(key);
     setError(null);
+    setPrepareStatus(null);
     try {
       const headers = await authHeader();
       if (!headers) {
         setError(text.session);
         return;
       }
+
+      let uploadFile: File;
+      try {
+        uploadFile = await prepareShowroomVideoForUpload(file, (phase, ratio) => {
+          const base = phaseLabel(phase);
+          if (typeof ratio === 'number' && (phase === 'converting' || phase === 'compressing')) {
+            setPrepareStatus(`${base} ${Math.round(ratio * 100)}%`);
+          } else {
+            setPrepareStatus(base);
+          }
+        });
+      } catch (prepareError) {
+        if (prepareError instanceof ShowroomVideoPrepareError) {
+          setError(prepareError.code === 'still_too_large' ? text.stillTooLarge : text.prepareFailed);
+        } else {
+          setError(text.prepareFailed);
+        }
+        return;
+      }
+
+      setPrepareStatus(null);
       const body = new FormData();
       body.set('widgetKey', key);
       body.set('lang', previewLang);
-      body.set('file', file);
+      body.set('file', uploadFile);
       const response = await fetch('/api/admin/showroom-previews', { method: 'POST', headers, body });
       const result = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
@@ -206,6 +256,7 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
       setError(text.saveFailed);
     } finally {
       setBusyKey(null);
+      setPrepareStatus(null);
     }
   };
 
@@ -281,6 +332,12 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
       </div>
 
       {error ? <p className="mt-3 text-sm font-medium text-red-600">{error}</p> : null}
+      {prepareStatus ? (
+        <p className="mt-3 flex items-center gap-2 text-sm text-violet-700">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          {prepareStatus}
+        </p>
+      ) : null}
       {loading ? (
         <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -292,6 +349,7 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
         {DASHBOARD_WIDGET_KEYS.map((key) => {
           const saved = byWidget.get(key);
           const busy = busyKey === key;
+          const uploadLocked = busyKey !== null;
           return (
             <section key={key} className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="m-0 text-base font-semibold text-slate-900">{labels[key]}</h3>
@@ -318,9 +376,9 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
                   {saved ? text.replace : text.upload}
                   <input
                     type="file"
-                    accept="video/mp4,video/webm"
+                    accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
                     className="sr-only"
-                    disabled={busy}
+                    disabled={uploadLocked}
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       event.target.value = '';
@@ -331,7 +389,7 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
                 {saved ? (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={uploadLocked}
                     onClick={() => void removeFile(saved)}
                     className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 disabled:opacity-40"
                   >
