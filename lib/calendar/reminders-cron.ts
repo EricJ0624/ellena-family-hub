@@ -119,8 +119,10 @@ async function dispatchOneCalendarReminder(
       return 'skipped';
     }
 
-    const title = input.plainTitle
-      ? `📅 ${input.plainTitle}`
+    const daysUntil = input.daysUntil ?? input.offsetDays;
+    const plainTitle = input.plainTitle?.trim().slice(0, 60) || null;
+    const title = plainTitle
+      ? `📅 ${plainTitle}`
       : '📅 다가오는 가족 일정';
     const notifyResult = await notifyFamily({
       groupId: input.groupId,
@@ -129,15 +131,23 @@ async function dispatchOneCalendarReminder(
       widgetKey: 'calendar',
       eventType: 'CALENDAR_EVENT_REMINDER',
       title,
-      body: reminderBody(input.daysUntil ?? input.offsetDays),
+      body: reminderBody(daysUntil),
       url: `/dashboard?focus=calendar&pulseEvent=${encodeURIComponent(input.eventId)}`,
       entityId: input.eventId,
       payload: {
         celebration: true,
         eventId: input.eventId,
         offsetDays: input.offsetDays,
+        daysUntil,
         eventDate: input.eventDate,
         sticker_emoji: input.stickerEmoji,
+        plainTitle,
+      },
+      messageKey: 'CALENDAR_EVENT_REMINDER',
+      messageParams: {
+        daysUntil,
+        offsetDays: input.offsetDays,
+        plainTitle,
       },
       tag: `calendar-reminder-${input.eventId}-${input.offsetDays}-${dueDate}`,
       appId: CURRENT_APP_ID,

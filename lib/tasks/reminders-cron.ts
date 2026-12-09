@@ -99,8 +99,9 @@ export async function dispatchOneTaskReminder(
       return 'skipped';
     }
 
-    const title = input.plainTitle?.trim()
-      ? `⏰ ${input.plainTitle.trim().slice(0, 60)}`
+    const plainTitle = input.plainTitle?.trim().slice(0, 60) || null;
+    const title = plainTitle
+      ? `⏰ ${plainTitle}`
       : '⏰ 마감된 가족 임무가 있습니다';
     const body =
       input.offsetMinutes === 60
@@ -120,6 +121,12 @@ export async function dispatchOneTaskReminder(
       payload: {
         taskId: input.taskId,
         offsetMinutes: input.offsetMinutes,
+        plainTitle,
+      },
+      messageKey: 'TASK_DUE_REMINDER',
+      messageParams: {
+        offsetMinutes: input.offsetMinutes,
+        plainTitle,
       },
       tag: `task-reminder-${input.taskId}-${input.offsetMinutes}`,
       appId: CURRENT_APP_ID,

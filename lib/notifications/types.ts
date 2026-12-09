@@ -60,6 +60,13 @@ export interface NotifyFamilyInput {
   tag?: string;
   /** 알림/푸시 앱 격리. 미지정 시 CURRENT_APP_ID */
   appId?: string;
+  /**
+   * 수신자 preferred_language 기준 문구 키.
+   * 없으면 eventType·payload·title로 추론. 템플릿 없으면 title/body 그대로 사용.
+   */
+  messageKey?: string;
+  /** 템플릿 치환값 ({name}, {tripTitle} 등). payload에도 넣으면 병합됨. */
+  messageParams?: Record<string, string | number | null | undefined>;
 }
 
 export interface NotifyFamilyResult {

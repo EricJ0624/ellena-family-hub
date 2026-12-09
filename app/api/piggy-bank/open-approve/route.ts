@@ -149,6 +149,7 @@ export async function POST(request: NextRequest) {
         body: '저금통 개봉 요청이 승인되었습니다.',
         url: '/piggy-bank',
         entityId: String(requestData.id),
+        messageKey: 'PIGGY_OPEN_APPROVED',
       });
     } catch (notifyError) {
       console.warn('piggy open approve notify:', notifyError);

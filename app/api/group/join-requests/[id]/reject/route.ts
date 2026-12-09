@@ -58,6 +58,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         body: '그룹 가입 요청이 거절되었습니다.',
         url: '/dashboard',
         entityId: requestId,
+        messageKey: 'GROUP_JOIN_REJECTED',
         payload: { requestId, status: 'rejected' },
       });
     } catch (notifyErr) {

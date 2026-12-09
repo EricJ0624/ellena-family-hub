@@ -72,6 +72,7 @@ export async function POST(request: NextRequest) {
         title: '🐷 용돈 지급',
         body: '용돈이 지급되었습니다.',
         url: '/piggy-bank',
+        messageKey: 'PIGGY_ALLOWANCE',
       });
     } catch (notifyError) {
       console.warn('piggy allowance notify:', notifyError);

@@ -203,7 +203,9 @@ export async function POST(request: NextRequest) {
           : `${requesterName}님이 당신의 위치를 요청했습니다.`,
         url: '/dashboard?locationRequest=' + data.id,
         entityId: data.id,
-        payload: { requestId: data.id, requestType },
+        payload: { requestId: data.id, requestType, name: requesterName },
+        messageKey: isComeHere ? 'LOCATION_COME_HERE' : 'LOCATION_REQUEST',
+        messageParams: { name: requesterName },
         tag: data.id,
       });
       if (result.pushSent === 0) {

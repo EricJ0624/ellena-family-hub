@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
         body: '멤버가 은행계좌에서 용돈으로 인출을 요청했습니다.',
         url: '/piggy-bank',
         entityId: String(requestData.id),
+        messageKey: 'PIGGY_BANK_WITHDRAW_REQUEST',
       });
     } catch (notifyError) {
       console.warn('piggy savings withdraw request notify:', notifyError);

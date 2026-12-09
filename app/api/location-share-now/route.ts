@@ -176,6 +176,9 @@ export async function POST(request: NextRequest) {
           body: `${sharerName}님이 위치를 공유했습니다.`,
           url: '/dashboard?focus=location',
           entityId: user.id,
+          payload: { requestType: 'im_here', name: sharerName },
+          messageKey: 'LOCATION_IM_HERE',
+          messageParams: { name: sharerName },
           tag: `im-here-${user.id}`,
         });
       } catch (notifyError) {

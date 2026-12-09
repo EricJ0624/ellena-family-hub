@@ -1,7 +1,8 @@
 import { getSupabaseServerClient } from '@/lib/api-helpers';
+import { loadPreferredLanguageMap } from '@/lib/notifications/message-templates';
 import { getGroupMemberUserIds } from '@/lib/notifications/notify';
 import { sendWebPushToUser } from '@/lib/notifications/send-web-push';
-import { isValidLang, type LangCode } from '@/lib/language-fonts';
+import type { LangCode } from '@/lib/language-fonts';
 import type { ModerationAuthorKind, SuspendAction, SuspendScope } from '@/lib/admin-suspend';
 
 const PUSH_COPY: Record<LangCode, { suspend: string; unsuspend: string; reply: string }> = {
@@ -22,19 +23,6 @@ function clipBody(text: string): string {
   return trimmed.length <= 120 ? trimmed : `${trimmed.slice(0, 117)}...`;
 }
 
-async function loadLangByUser(userIds: string[]): Promise<Map<string, LangCode>> {
-  const map = new Map<string, LangCode>();
-  if (userIds.length === 0) return map;
-  const supabase = getSupabaseServerClient();
-  const { data } = await supabase.from('profiles').select('id, preferred_language').in('id', userIds);
-  for (const row of data || []) {
-    const id = String((row as { id: string }).id);
-    const lang = String((row as { preferred_language?: string | null }).preferred_language || '');
-    map.set(id, isValidLang(lang) ? lang : 'ko');
-  }
-  return map;
-}
-
 async function pushToUsers(params: {
   userIds: string[];
   actorUserId: string | null;
@@ -48,10 +36,10 @@ async function pushToUsers(params: {
   ];
   if (unique.length === 0) return;
 
-  const langs = await loadLangByUser(unique);
+  const langs = await loadPreferredLanguageMap(getSupabaseServerClient(), unique);
   await Promise.all(
     unique.map(async (userId) => {
-      const lang = langs.get(userId) || 'ko';
+      const lang = langs.get(userId) || 'en';
       try {
         await sendWebPushToUser(userId, {
           title: params.titleOf(lang),

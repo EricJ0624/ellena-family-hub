@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
           body: '은행 → 용돈 요청이 거절되었습니다.',
           url: '/piggy-bank',
           entityId: String(requestId),
+          messageKey: 'PIGGY_BANK_WITHDRAW_REJECTED',
         });
       } catch (notifyError) {
         console.warn('piggy savings withdraw reject notify:', notifyError);

@@ -172,9 +172,12 @@ export async function POST(request: NextRequest) {
           body: `${who}님이 초대 코드로 가입을 요청했습니다.`,
           url: '/dashboard',
           entityId: String(result.request_id),
+          messageKey: 'GROUP_JOIN_REQUEST',
+          messageParams: { name: who },
           payload: {
             requestId: result.request_id,
             action: 'approve_join',
+            name: who,
             requesterUserId: user.id,
           },
           tag: `group-join-request:${result.request_id}`,

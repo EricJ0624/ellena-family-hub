@@ -120,6 +120,7 @@ export async function POST(request: NextRequest) {
         body: '은행 → 용돈 요청이 승인되었습니다.',
         url: '/piggy-bank',
         entityId: String(requestData.id),
+        messageKey: 'PIGGY_BANK_WITHDRAW_APPROVED',
       });
     } catch (notifyError) {
       console.warn('piggy savings withdraw approve notify:', notifyError);

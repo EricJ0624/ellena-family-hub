@@ -426,6 +426,7 @@ export function useFamilyChatActions({
           body: '가족 채팅에 새 사진이 있습니다.',
           url: '/dashboard?focus=chat',
           entityId: mid,
+          payload: { chatMedia: 'photo' },
         });
         familyChatDebug(`사진 ${attachments.length}개 업로드 완료`, inserted.id);
       } catch (error) {

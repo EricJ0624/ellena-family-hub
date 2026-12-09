@@ -105,7 +105,9 @@ export async function POST(request: NextRequest) {
       body,
       url,
       entityId: requestId,
-      payload: { requestId, requestType },
+      payload: { requestId, requestType, name: requesterName },
+      messageKey: isComeHere ? 'LOCATION_COME_HERE' : 'LOCATION_REQUEST',
+      messageParams: { name: requesterName },
       tag: requestId,
     });
 

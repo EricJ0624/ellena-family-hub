@@ -8,6 +8,10 @@ import {
   resolveAlertMode,
   type NotificationAlertPreferences,
 } from './alert-modes';
+import {
+  loadPreferredLanguageMap,
+  localizeNotificationCopy,
+} from './message-templates';
 
 function getServiceSupabase(): SupabaseClient {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -175,21 +179,45 @@ export async function notifyFamily(input: NotifyFamilyInput): Promise<NotifyFami
       if (pref.push_enabled) pushCandidates.push(userId);
     }
 
+    const deliveryRecipients = Array.from(new Set([...inappRecipients, ...pushCandidates]));
+    const langByUser = await loadPreferredLanguageMap(supabase, deliveryRecipients);
+    const localizedCopyByUser = new Map<string, { title: string; body: string }>();
+    for (const userId of deliveryRecipients) {
+      localizedCopyByUser.set(
+        userId,
+        localizeNotificationCopy({
+          eventType: input.eventType,
+          lang: langByUser.get(userId) || 'en',
+          title: input.title,
+          body: input.body,
+          payload: input.payload,
+          messageKey: input.messageKey,
+          messageParams: input.messageParams,
+        }),
+      );
+    }
+
     if (inappRecipients.length > 0) {
       const appId = input.appId || CURRENT_APP_ID;
-      const rows = inappRecipients.map((recipientUserId) => ({
-        group_id: input.groupId,
-        recipient_user_id: recipientUserId,
-        actor_user_id: input.actorUserId,
-        widget_key: input.widgetKey,
-        event_type: input.eventType,
-        title: input.title,
-        body: input.body,
-        url: input.url,
-        entity_id: input.entityId ?? null,
-        payload: input.payload ?? null,
-        app_id: appId,
-      }));
+      const rows = inappRecipients.map((recipientUserId) => {
+        const copy = localizedCopyByUser.get(recipientUserId) || {
+          title: input.title,
+          body: input.body,
+        };
+        return {
+          group_id: input.groupId,
+          recipient_user_id: recipientUserId,
+          actor_user_id: input.actorUserId,
+          widget_key: input.widgetKey,
+          event_type: input.eventType,
+          title: copy.title,
+          body: copy.body,
+          url: input.url,
+          entity_id: input.entityId ?? null,
+          payload: input.payload ?? null,
+          app_id: appId,
+        };
+      });
 
       const { error: insertError } = await supabase.from('notifications').insert(rows);
       if (insertError) {
@@ -254,11 +282,15 @@ export async function notifyFamily(input: NotifyFamilyInput): Promise<NotifyFami
           input.tag ||
           input.entityId ||
           input.eventType;
+        const copy = localizedCopyByUser.get(userId) || {
+          title: input.title,
+          body: input.body,
+        };
         const pushResult = await sendWebPushToUser(
           userId,
           {
-            title: input.title,
-            body: input.body,
+            title: copy.title,
+            body: copy.body,
             tag,
             silent: opts.silent,
             vibrate: opts.vibrate,

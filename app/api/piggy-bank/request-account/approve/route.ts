@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
         body: '저금통 생성 요청이 승인되었습니다.',
         url: '/piggy-bank',
         entityId: String(requestId),
+        messageKey: 'PIGGY_ACCOUNT_APPROVED',
       });
     } catch (notifyError) {
       console.warn('piggy account approve notify:', notifyError);

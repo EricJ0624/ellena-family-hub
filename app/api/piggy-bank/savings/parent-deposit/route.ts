@@ -74,6 +74,7 @@ export async function POST(request: NextRequest) {
         title: '🏦 은행계좌 입금',
         body: '은행계좌에 입금되었습니다.',
         url: '/piggy-bank',
+        messageKey: 'PIGGY_BANK_DEPOSIT',
       });
     } catch (notifyError) {
       console.warn('piggy savings deposit notify:', notifyError);

@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
           body: '저금통 개봉 요청이 거절되었습니다.',
           url: '/piggy-bank',
           entityId: String(requestId),
+          messageKey: 'PIGGY_OPEN_REJECTED',
         });
       } catch (notifyError) {
         console.warn('piggy open reject notify:', notifyError);

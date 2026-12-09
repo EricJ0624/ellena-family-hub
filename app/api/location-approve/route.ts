@@ -179,6 +179,8 @@ export async function POST(request: NextRequest) {
             : '상대방이 위치 요청을 거절했습니다.',
           url: '/dashboard?focus=location',
           entityId: requestId,
+          messageKey: isAccept ? 'LOCATION_RESPONSE_ACCEPT' : 'LOCATION_RESPONSE_REJECT',
+          payload: { status: isAccept ? 'accepted' : 'rejected', accepted: isAccept },
           tag: requestId,
         });
       } catch (notifyError) {

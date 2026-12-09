@@ -67,6 +67,7 @@ export async function POST(request: NextRequest) {
         body: '멤버가 저금통 개봉을 요청했습니다.',
         url: '/piggy-bank',
         entityId: String(requestData.id),
+        messageKey: 'PIGGY_OPEN_REQUEST',
       });
     } catch (notifyError) {
       console.warn('piggy open request notify:', notifyError);

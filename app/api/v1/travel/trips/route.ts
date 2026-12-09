@@ -168,6 +168,7 @@ export async function POST(request: NextRequest) {
     if (!hideFromPlanner) {
       try {
         const members = await getGroupMemberUserIds(groupId, supabase);
+        const tripTitle = String(title).trim().slice(0, 40);
         await notifyFamily({
           groupId,
           actorUserId: user.id,
@@ -175,9 +176,12 @@ export async function POST(request: NextRequest) {
           widgetKey: 'travel',
           eventType: 'TRAVEL_TRIP_CREATED',
           title: '✈️ 새 여행',
-          body: `새 여행이 등록되었습니다: ${String(title).trim().slice(0, 40)}`,
+          body: `새 여행이 등록되었습니다: ${tripTitle}`,
           url: '/travel',
           entityId: data?.id ? String(data.id) : null,
+          messageKey: 'TRAVEL_TRIP_CREATED',
+          messageParams: { tripTitle },
+          payload: { tripTitle },
         });
       } catch (notifyError) {
         console.warn('travel trip create notify:', notifyError);

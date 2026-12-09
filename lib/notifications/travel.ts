@@ -21,6 +21,9 @@ export async function notifyTravelDetailChanged(params: {
       body: params.summary,
       url: params.tripId ? `/travel?tripId=${params.tripId}` : '/travel',
       entityId: params.tripId ?? null,
+      messageKey: 'TRAVEL_DETAIL_CHANGED',
+      messageParams: { summary: params.summary },
+      payload: { summary: params.summary },
     });
   } catch (error) {
     console.warn('[notifyTravelDetailChanged]', error);

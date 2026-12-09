@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
         body: '멤버가 저금통 생성을 요청했습니다.',
         url: '/piggy-bank',
         entityId: data?.id ? String(data.id) : null,
+        messageKey: 'PIGGY_ACCOUNT_REQUEST',
       });
     } catch (notifyError) {
       console.warn('piggy account request notify:', notifyError);
