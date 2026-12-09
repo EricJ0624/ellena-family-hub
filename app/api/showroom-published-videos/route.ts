@@ -8,14 +8,18 @@ import { DASHBOARD_WIDGET_KEYS, type DashboardWidgetKey } from '@/lib/widgets/ty
 const BUCKET = 'showroom-preview-videos';
 const SIGNED_URL_SECONDS = 60 * 10;
 
-type VideoRow = { widget_key: string; lang: string; storage_path: string };
+type VideoRow = {
+  widget_key: string;
+  lang: string;
+  storage_path: string;
+};
 type SignedVideo = { widgetKey: DashboardWidgetKey; url: string };
 
 function isWidgetKey(value: string): value is DashboardWidgetKey {
   return (DASHBOARD_WIDGET_KEYS as readonly string[]).includes(value);
 }
 
-async function signedVideos(
+async function signedPreferredVideos(
   supabase: ReturnType<typeof getSupabaseServerClient>,
   rows: VideoRow[],
   lang: LangCode,
@@ -24,7 +28,9 @@ async function signedVideos(
     rows
       .filter((row) => row.lang === lang && isWidgetKey(row.widget_key))
       .map(async (row) => {
-        const { data } = await supabase.storage.from(BUCKET).createSignedUrl(row.storage_path, SIGNED_URL_SECONDS);
+        const { data } = await supabase.storage
+          .from(BUCKET)
+          .createSignedUrl(row.storage_path, SIGNED_URL_SECONDS);
         if (!data?.signedUrl) return null;
         return { widgetKey: row.widget_key as DashboardWidgetKey, url: data.signedUrl };
       }),
@@ -33,9 +39,8 @@ async function signedVideos(
 }
 
 /**
- * 공개된 언어의 쇼룸 영상만 돌려준다.
- * 그 언어 영상이 없고 코드 연출도 없으면 영어 영상을 함께 준다.
- * 쇼룸 완료, 위젯 저장, 대시보드 입장과는 연결하지 않는다.
+ * 공개된 언어에서 「영상우선」이 켜진 쇼룸 영상만 돌려준다.
+ * 기본은 코드 연출. prefer_video=true 인 위젯만 영상을 쓴다.
  * 한국어는 항상 코드 연출이므로 영상을 내려주지 않는다.
  */
 export async function GET(request: NextRequest) {
@@ -63,14 +68,15 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase
       .from('showroom_preview_videos')
       .select('widget_key, lang, storage_path')
-      .in('lang', langs);
+      .in('lang', langs)
+      .eq('prefer_video', true);
     if (error || !data) {
       return NextResponse.json({ videos: [], fallbackVideos: [], nativeCopy });
     }
 
     const rows = data as VideoRow[];
-    const videos = await signedVideos(supabase, rows, lang);
-    const fallbackVideos = nativeCopy ? [] : await signedVideos(supabase, rows, 'en');
+    const videos = await signedPreferredVideos(supabase, rows, lang);
+    const fallbackVideos = nativeCopy ? [] : await signedPreferredVideos(supabase, rows, 'en');
 
     return NextResponse.json({ videos, fallbackVideos, nativeCopy });
   } catch (error) {

@@ -299,12 +299,12 @@ const en: WidgetShowroomTranslations = {
   blurb_games: 'Play light games together.',
   blurb_baby_growth: 'Track growth, daily care, and vaccines in one place.',
   howto_tasks_1: 'Review family tasks on the board.',
-  howto_tasks_2: 'Tap Add and write the task.',
-  howto_tasks_3: 'Choose who will do it, then save.',
-  howto_tasks_4: 'The new task appears at the top of the board.',
-  howto_tasks_5: 'Tap I’ll do it to claim the task.',
-  howto_tasks_6: 'Check it off and a line goes through the words.',
-  howto_tasks_7: 'Delete asks first. Cancel keeps the task.',
+  howto_tasks_2: 'Tap Add and name the task, like Grocery Shopping.',
+  howto_tasks_3: 'Open Add list to build a checklist.',
+  howto_tasks_4: 'Add items such as Apple, Beef, and Noodle.',
+  howto_tasks_5: 'Open the list and check items off as you go.',
+  howto_tasks_6: 'Progress shows on the board (1/5).',
+  howto_tasks_7: 'Check the task when you’re done.',
   howto_calendar_1: 'Tap the 25th on the December calendar.',
   howto_calendar_2: 'An empty list opens when that day has no events.',
   howto_calendar_3: 'Type the birthday title.',
@@ -432,8 +432,11 @@ const TASKS_HOWTO_KEYS = [
   'howto_tasks_7',
 ] as const satisfies readonly (keyof WidgetShowroomTranslations)[];
 
-/** 영상 기준 할 일 쇼룸: 칠판 → 입력 → 담당 → 등록 → 맡기 → 체크 → 삭제 확인 */
-export const TASKS_SHOWROOM_STEP_MS = [2500, 3400, 2500, 2500, 1700, 2500, 2500] as const;
+/** 한국어 할 일 쇼룸: 칠판 → 입력 → 담당 → 등록 → 맡기 → 체크 → 삭제 확인 */
+export const TASKS_SHOWROOM_STEP_MS_KO = [2500, 3400, 2500, 2500, 1700, 2500, 2500] as const;
+
+/** 영어 영상 기준 할 일 쇼룸: 보드 → 추가 폼 → 리스트 작성 → 항목+타이핑 → 체크리스트 스크롤 → 진행률 → 완료 */
+export const TASKS_SHOWROOM_STEP_MS_EN = [2200, 2800, 2400, 3000, 3400, 2400, 2200] as const;
 
 const CALENDAR_HOWTO_KEYS = [
   'howto_calendar_1',

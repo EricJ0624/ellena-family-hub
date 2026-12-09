@@ -19,6 +19,7 @@ type PreviewRow = {
   widget_key: string;
   lang: string;
   storage_path: string;
+  prefer_video: boolean;
   created_at: string;
 };
 
@@ -88,7 +89,7 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase
       .from('showroom_preview_videos')
-      .select('id, widget_key, lang, storage_path, created_at')
+      .select('id, widget_key, lang, storage_path, prefer_video, created_at')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -116,6 +117,7 @@ export async function GET(request: NextRequest) {
           widgetKey: row.widget_key,
           lang: row.lang,
           url: signed?.signedUrl ?? null,
+          preferVideo: row.prefer_video === true,
         };
       }),
     );
@@ -283,7 +285,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: '삭제할 영상이 없습니다.' }, { status: 404 });
     }
 
-    const row = data as PreviewRow;
+    const row = data as { id: string; widget_key: string; lang: string; storage_path: string };
     const { error: deleteError } = await supabase.from('showroom_preview_videos').delete().eq('id', id);
     if (deleteError) {
       console.error('쇼룸 미리보기 삭제 오류:', deleteError);
@@ -313,14 +315,60 @@ export async function PATCH(request: NextRequest) {
     const user = await guard(request);
     if (user instanceof NextResponse) return user;
 
-    const body = (await request.json().catch(() => null)) as { lang?: unknown; published?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as {
+      lang?: unknown;
+      published?: unknown;
+      id?: unknown;
+      preferVideo?: unknown;
+    } | null;
+
+    const supabase = getSupabaseServerClient();
+    const meta = getAuditRequestMeta(request);
+
+    // 위젯+언어: 사용자에게 영상 우선 여부
+    if (typeof body?.id === 'string' && typeof body?.preferVideo === 'boolean') {
+      const id = body.id;
+      if (!VIDEO_ID.test(id)) {
+        return NextResponse.json({ error: '영상을 찾을 수 없습니다.' }, { status: 400 });
+      }
+      const { data: row, error: findError } = await supabase
+        .from('showroom_preview_videos')
+        .select('id, widget_key, lang')
+        .eq('id', id)
+        .maybeSingle();
+      if (findError || !row) {
+        return NextResponse.json({ error: '영상을 찾을 수 없습니다.' }, { status: 404 });
+      }
+      const { error } = await supabase
+        .from('showroom_preview_videos')
+        .update({ prefer_video: body.preferVideo })
+        .eq('id', id);
+      if (error) {
+        console.error('쇼룸 영상우선 저장 오류:', error);
+        return NextResponse.json({ error: '영상우선 설정을 저장하지 못했습니다.' }, { status: 500 });
+      }
+      const preview = row as { id: string; widget_key: string; lang: string };
+      await writeAdminAuditLog(supabase, {
+        adminId: user.id,
+        action: 'showroom_preview_prefer_video',
+        resourceType: 'showroom_preview_video',
+        resourceId: id,
+        details: {
+          widgetKey: preview.widget_key,
+          lang: preview.lang,
+          preferVideo: body.preferVideo,
+        },
+        ...meta,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
     const lang = typeof body?.lang === 'string' ? body.lang : '';
     const published = body?.published;
     if (!isValidLang(lang) || lang === 'ko' || typeof published !== 'boolean') {
       return NextResponse.json({ error: '공개할 언어가 올바르지 않습니다.' }, { status: 400 });
     }
 
-    const supabase = getSupabaseServerClient();
     const { error } = await supabase.from('showroom_preview_lang_publications').upsert({
       lang,
       published,
@@ -332,7 +380,6 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: '언어 공개 설정을 저장하지 못했습니다.' }, { status: 500 });
     }
 
-    const meta = getAuditRequestMeta(request);
     await writeAdminAuditLog(supabase, {
       adminId: user.id,
       action: 'showroom_preview_publish',
@@ -344,7 +391,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error('쇼룸 언어 공개 저장 실패:', error);
-    return NextResponse.json({ error: '언어 공개 설정을 저장하지 못했습니다.' }, { status: 500 });
+    console.error('쇼룸 설정 저장 실패:', error);
+    return NextResponse.json({ error: '설정을 저장하지 못했습니다.' }, { status: 500 });
   }
 }

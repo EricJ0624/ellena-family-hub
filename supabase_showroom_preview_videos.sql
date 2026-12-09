@@ -6,10 +6,16 @@ create table if not exists public.showroom_preview_videos (
   widget_key text not null,
   lang text not null,
   storage_path text not null,
+  -- false = 코드 연출 우선, true = 가족 쇼룸에서 영상 우선
+  prefer_video boolean not null default false,
   created_by uuid not null,
   created_at timestamptz not null default now(),
   constraint showroom_preview_videos_widget_lang_key unique (widget_key, lang)
 );
+
+-- 기존 DB 호환
+alter table public.showroom_preview_videos
+  add column if not exists prefer_video boolean not null default false;
 
 alter table public.showroom_preview_videos enable row level security;
 

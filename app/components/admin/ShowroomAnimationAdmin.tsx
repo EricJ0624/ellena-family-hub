@@ -19,6 +19,7 @@ type SavedVideo = {
   widgetKey: DashboardWidgetKey;
   lang: LangCode;
   url: string | null;
+  preferVideo: boolean;
 };
 
 type PlayMode = 'built-in' | 'file';
@@ -31,7 +32,6 @@ const COPY = {
     builtin: '지금 연출 보기',
     watch: '올린 영상 보기',
     upload: '영상 저장',
-    replace: '영상 교체',
     remove: '영상 삭제',
     empty: '이 언어에는 올린 영상이 없습니다.',
     saved: '영상이 저장되어 있습니다.',
@@ -53,7 +53,10 @@ const COPY = {
     stillTooLarge:
       '압축 후에도 20MB를 넘습니다. 더 짧게 찍거나 MP4(H.264)로 다시 내보낸 뒤 올려 주세요.',
     publish: '이 언어 사용자에게 이 언어 연출을 보여 주기',
-    publishHint: '영상이 있으면 영상을, 코드 연출이 있으면 연출을, 둘 다 없으면 영어 영상 또는 영어 연출을 보여 줍니다.',
+    publishHint:
+      '기본은 코드 연출입니다. 위젯마다 「영상우선」을 켜야 사용자에게 영상이 나갑니다. 없으면 영어 연출로 이어질 수 있습니다.',
+    preferVideo: '영상우선',
+    preferFailed: '영상우선 설정을 저장하지 못했습니다.',
     koreanAlways: '한국어 사용자는 항상 한국어 연출을 봅니다.',
     publishFailed: '언어 공개 설정을 저장하지 못했습니다.',
   },
@@ -64,7 +67,6 @@ const COPY = {
     builtin: 'Play current animation',
     watch: 'Play uploaded video',
     upload: 'Save video',
-    replace: 'Replace video',
     remove: 'Delete video',
     empty: 'No uploaded video for this language.',
     saved: 'A video is saved.',
@@ -86,7 +88,10 @@ const COPY = {
     stillTooLarge:
       'Still over 20MB after compression. Use a shorter clip or export MP4 (H.264) again.',
     publish: 'Show this language to people using it',
-    publishHint: 'Uses that language’s video, then its animation, then an English video or the English animation.',
+    publishHint:
+      'Code animation is the default. Turn on Video first per widget to show the upload. Otherwise English animation may be used.',
+    preferVideo: 'Video first',
+    preferFailed: 'Could not save the video-first setting.',
     koreanAlways: 'Korean users always see the Korean animation.',
     publishFailed: 'Could not save the language setting.',
   },
@@ -136,7 +141,7 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const result = (await response.json().catch(() => ({}))) as {
-        videos?: SavedVideo[];
+        videos?: Array<SavedVideo & { preferVideo?: boolean }>;
         publishedLangs?: LangCode[];
         error?: string;
       };
@@ -145,7 +150,14 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
         setVideos([]);
         setPublishedLangs([]);
       } else {
-        setVideos(Array.isArray(result.videos) ? result.videos : []);
+        setVideos(
+          Array.isArray(result.videos)
+            ? result.videos.map((video) => ({
+                ...video,
+                preferVideo: video.preferVideo === true,
+              }))
+            : [],
+        );
         setPublishedLangs(
           Array.isArray(result.publishedLangs)
             ? result.publishedLangs.filter((code) => code !== 'ko')
@@ -306,6 +318,44 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
     }
   };
 
+  const setPreferVideo = async (video: SavedVideo, preferVideo: boolean) => {
+    setBusyKey(video.widgetKey);
+    setError(null);
+    const previous = video.preferVideo;
+    setVideos((list) =>
+      list.map((item) => (item.id === video.id ? { ...item, preferVideo } : item)),
+    );
+    try {
+      const headers = await authHeader();
+      if (!headers) {
+        setVideos((list) =>
+          list.map((item) => (item.id === video.id ? { ...item, preferVideo: previous } : item)),
+        );
+        setError(text.session);
+        return;
+      }
+      const response = await fetch('/api/admin/showroom-previews', {
+        method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: video.id, preferVideo }),
+      });
+      const result = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setVideos((list) =>
+          list.map((item) => (item.id === video.id ? { ...item, preferVideo: previous } : item)),
+        );
+        setError(result.error ?? text.preferFailed);
+      }
+    } catch {
+      setVideos((list) =>
+        list.map((item) => (item.id === video.id ? { ...item, preferVideo: previous } : item)),
+      );
+      setError(text.preferFailed);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const removeFile = async (video: SavedVideo) => {
     setBusyKey(video.widgetKey);
     setError(null);
@@ -417,21 +467,18 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
                   <Clapperboard className="h-4 w-4" aria-hidden />
                   {text.watch}
                 </button>
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 px-3 py-2 text-sm font-semibold text-violet-700">
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
-                  {saved ? text.replace : text.upload}
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-                    className="sr-only"
-                    disabled={uploadLocked}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = '';
-                      if (file) void saveFile(key, file);
-                    }}
-                  />
-                </label>
+                {saved && previewLang !== 'ko' ? (
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={saved.preferVideo}
+                      disabled={uploadLocked}
+                      onChange={(event) => void setPreferVideo(saved, event.target.checked)}
+                      className="h-3.5 w-3.5 accent-violet-600"
+                    />
+                    {text.preferVideo}
+                  </label>
+                ) : null}
                 {saved ? (
                   <button
                     type="button"
@@ -442,7 +489,23 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
                     <Trash2 className="h-4 w-4" aria-hidden />
                     {text.remove}
                   </button>
-                ) : null}
+                ) : (
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 px-3 py-2 text-sm font-semibold text-violet-700">
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
+                    {text.upload}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                      className="sr-only"
+                      disabled={uploadLocked}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) void saveFile(key, file);
+                      }}
+                    />
+                  </label>
+                )}
               </div>
             </section>
           );

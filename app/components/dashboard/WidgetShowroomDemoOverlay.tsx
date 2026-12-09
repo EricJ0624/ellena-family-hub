@@ -23,7 +23,8 @@ import {
   getWidgetShowroomTranslation,
   hasNativeShowroomCopy,
   PIGGY_SHOWROOM_STEP_MS,
-  TASKS_SHOWROOM_STEP_MS,
+  TASKS_SHOWROOM_STEP_MS_EN,
+  TASKS_SHOWROOM_STEP_MS_KO,
 } from '@/lib/translations/widgetShowroom';
 import { supabase } from '@/lib/supabase';
 import { waitForSupabaseSession } from '@/lib/supabase-session-ready';
@@ -82,9 +83,10 @@ export function WidgetShowroomDemoOverlay({
     let current = 0;
     let timer = 0;
     setStep(0);
+    const tasksStepMs = scriptLang === 'ko' ? TASKS_SHOWROOM_STEP_MS_KO : TASKS_SHOWROOM_STEP_MS_EN;
     const durations =
-      widgetKey === 'tasks' && steps.length === TASKS_SHOWROOM_STEP_MS.length
-        ? TASKS_SHOWROOM_STEP_MS
+      widgetKey === 'tasks' && steps.length === tasksStepMs.length
+        ? tasksStepMs
         : widgetKey === 'calendar' && steps.length === CALENDAR_SHOWROOM_STEP_MS.length
           ? CALENDAR_SHOWROOM_STEP_MS
           : widgetKey === 'chat' && steps.length === CHAT_SHOWROOM_STEP_MS.length
@@ -106,7 +108,7 @@ export function WidgetShowroomDemoOverlay({
     };
     tick();
     return () => window.clearTimeout(timer);
-  }, [showVideo, widgetKey, steps]);
+  }, [showVideo, widgetKey, steps, scriptLang]);
 
   useEffect(() => {
     setPublishedUrl(null);
