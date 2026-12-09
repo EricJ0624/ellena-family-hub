@@ -39,9 +39,9 @@ async function signedPreferredVideos(
 }
 
 /**
- * 공개된 언어에서 「영상우선」이 켜진 쇼룸 영상만 돌려준다.
- * 기본은 코드 연출. prefer_video=true 인 위젯만 영상을 쓴다.
- * 한국어는 항상 코드 연출이므로 영상을 내려주지 않는다.
+ * 「영상우선」이 켜진 쇼룸 영상만 돌려준다.
+ * 모든 언어 동일: 기본은 코드 연출, prefer_video=true 인 위젯만 영상.
+ * 한국어·네이티브 카피는 해당 언어만. 그 외는 공개된 언어에서 영어 영상으로 이어질 수 있다.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -49,18 +49,21 @@ export async function GET(request: NextRequest) {
     if (authResult instanceof NextResponse) return authResult;
 
     const lang = request.nextUrl.searchParams.get('lang') ?? '';
-    if (!isValidLang(lang) || lang === 'ko') {
+    if (!isValidLang(lang)) {
       return NextResponse.json({ videos: [] });
     }
 
     const supabase = getSupabaseServerClient();
-    const { data: publication, error: publicationError } = await supabase
-      .from('showroom_preview_lang_publications')
-      .select('published')
-      .eq('lang', lang)
-      .maybeSingle();
-    if (publicationError || publication?.published !== true) {
-      return NextResponse.json({ videos: [] });
+    // 한국어는 쇼룸이 항상 열려 있다. 그 외 언어는 관리자가 공개한 경우만.
+    if (lang !== 'ko') {
+      const { data: publication, error: publicationError } = await supabase
+        .from('showroom_preview_lang_publications')
+        .select('published')
+        .eq('lang', lang)
+        .maybeSingle();
+      if (publicationError || publication?.published !== true) {
+        return NextResponse.json({ videos: [] });
+      }
     }
 
     const nativeCopy = hasNativeShowroomCopy(lang);

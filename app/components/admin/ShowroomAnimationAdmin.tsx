@@ -57,7 +57,8 @@ const COPY = {
       '기본은 코드 연출입니다. 위젯마다 「영상우선」을 켜야 사용자에게 영상이 나갑니다. 없으면 영어 연출로 이어질 수 있습니다.',
     preferVideo: '영상우선',
     preferFailed: '영상우선 설정을 저장하지 못했습니다.',
-    koreanAlways: '한국어 사용자는 항상 한국어 연출을 봅니다.',
+    koreanOpen:
+      '한국어 쇼룸은 항상 열려 있습니다. 기본은 코드 연출이고, 위젯마다 「영상우선」을 켜면 영상이 나갑니다.',
     publishFailed: '언어 공개 설정을 저장하지 못했습니다.',
   },
   en: {
@@ -92,7 +93,8 @@ const COPY = {
       'Code animation is the default. Turn on Video first per widget to show the upload. Otherwise English animation may be used.',
     preferVideo: 'Video first',
     preferFailed: 'Could not save the video-first setting.',
-    koreanAlways: 'Korean users always see the Korean animation.',
+    koreanOpen:
+      'Korean showroom is always available. Code animation is the default; turn on Video first per widget to show the upload.',
     publishFailed: 'Could not save the language setting.',
   },
 } as const;
@@ -409,7 +411,7 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
           </select>
         </label>
         {previewLang === 'ko' ? (
-          <p className="mb-2 text-sm text-slate-600">{text.koreanAlways}</p>
+          <p className="mb-2 max-w-xl text-sm text-slate-600">{text.koreanOpen}</p>
         ) : (
           <label className="mb-2 inline-flex items-center gap-2 text-sm font-medium text-slate-700">
             <input
@@ -467,7 +469,7 @@ export function ShowroomAnimationAdmin({ adminLang }: { adminLang: LangCode }) {
                   <Clapperboard className="h-4 w-4" aria-hidden />
                   {text.watch}
                 </button>
-                {saved && previewLang !== 'ko' ? (
+                {saved ? (
                   <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700">
                     <input
                       type="checkbox"

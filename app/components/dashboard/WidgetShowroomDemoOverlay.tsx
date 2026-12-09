@@ -41,9 +41,8 @@ type Props = {
   /** 관리자 확인 화면에서만 넘긴다. 없으면 기존 닫기 문구. */
   closeLabel?: string;
   /**
-   * 가족 쇼룸에서만 켠다. 한국어는 항상 코드 연출이다.
-   * 박스가 꺼진 언어는 영어 코드 연출을 유지한다.
-   * 박스가 켜진 언어는 그 언어 영상, 그 언어 코드 연출, 영어 영상, 영어 코드 연출 순이다.
+   * 가족 쇼룸에서만 켠다. 모든 언어 동일:
+   * 영상우선 영상이 있으면 영상, 없으면 그 언어 코드 연출(없으면 영어).
    */
   usePublishedVideo?: boolean;
 };
@@ -114,7 +113,7 @@ export function WidgetShowroomDemoOverlay({
     setPublishedUrl(null);
     setScriptLang(lang);
     englishVideoUrl.current = null;
-    if (!usePublishedVideo || lang === 'ko') return;
+    if (!usePublishedVideo) return;
     let cancelled = false;
     const urlFor = (videos: { widgetKey?: string; url?: string }[] | undefined) =>
       videos?.find((video) => video.widgetKey === widgetKey && video.url)?.url;

@@ -24,7 +24,7 @@ revoke all on table public.showroom_preview_videos from anon, authenticated;
 comment on table public.showroom_preview_videos is
   'Admin-only showroom preview videos. Not a dashboard access grant.';
 
--- 한국어 외 언어를 사용자에게 공개할지. 한국어 연출은 이 표와 무관하게 항상 코드 연출.
+-- 한국어 외 언어를 사용자 쇼룸에 공개할지. 한국어는 항상 열려 있고, 영상/코드는 prefer_video로 고른다.
 create table if not exists public.showroom_preview_lang_publications (
   lang text primary key,
   published boolean not null default false,
@@ -37,4 +37,4 @@ alter table public.showroom_preview_lang_publications enable row level security;
 revoke all on table public.showroom_preview_lang_publications from anon, authenticated;
 
 comment on table public.showroom_preview_lang_publications is
-  'Non-Korean showroom languages that play an uploaded video for users. Korean always uses the built-in animation. Not a dashboard access grant.';
+  'Non-Korean languages enabled for family showroom. Korean is always open; video vs code is prefer_video on each upload. Not a dashboard access grant.';
