@@ -1,6 +1,6 @@
 /**
- * 임무 추가 모달에서 여는 목록 작성 창.
- * 항목 초안 + 자주쓰는 목록 저장. 폼 state는 이 컴포넌트/부모 섹션에만 둔다.
+ * 목록 작성/수정 창 — 임무 추가 초안 또는 Checklist 편집.
+ * 폼 state는 이 컴포넌트·부모에만 둔다.
  */
 
 'use client';
@@ -10,18 +10,22 @@ import { TopLayerDialog } from '@/app/components/TopLayerDialog';
 
 export type TaskListComposerTranslations = {
   subtask_composer_title: string;
+  subtask_composer_apply: string;
   subtask_add_placeholder: string;
   subtask_add_btn: string;
   subtask_empty: string;
   subtask_save_list: string;
   subtask_template_name_placeholder: string;
-  close: string;
   delete_confirm: string;
 };
 
 type Props = {
   open: boolean;
   onClose: () => void;
+  /** 적용 — 있으면 await 후 닫기 (편집 저장). 없으면 바로 닫기 (초안 유지) */
+  onApply?: () => void | Promise<void>;
+  /** 제목 덮어쓰기 (예: 목록 수정) */
+  titleOverride?: string;
   items: string[];
   onChangeItems: (next: string[]) => void;
   sanitizeInput: (input: string | null | undefined, maxLength?: number) => string;
@@ -35,6 +39,8 @@ type Props = {
 export function TaskListComposer({
   open,
   onClose,
+  onApply,
+  titleOverride,
   items,
   onChangeItems,
   sanitizeInput,
@@ -55,6 +61,8 @@ export function TaskListComposer({
     setError(null);
   }, [open]);
 
+  const heading = titleOverride?.trim() || t.subtask_composer_title;
+
   const handleAdd = () => {
     const text = sanitizeInput(newText, 100);
     if (!text) return;
@@ -66,6 +74,23 @@ export function TaskListComposer({
   const handleRemove = (index: number) => {
     if (!confirm(t.delete_confirm)) return;
     onChangeItems(items.filter((_, i) => i !== index));
+  };
+
+  const handleApply = async () => {
+    if (!onApply) {
+      onClose();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onApply();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '저장 실패');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSaveTemplate = async () => {
@@ -102,7 +127,7 @@ export function TaskListComposer({
           <div className="chalkboard-modal-container">
             <div className="chalkboard-modal-stack chalkboard-modal-stack--desk">
               <h2 className="chalkboard-modal-heading chalkboard-modal-heading--in-stack chalkboard-modal-heading--desk">
-                {t.subtask_composer_title}
+                {heading}
               </h2>
 
               <div className="chalkboard-desk-body">
@@ -184,8 +209,13 @@ export function TaskListComposer({
               </div>
 
               <div className="chalkboard-desk-actions">
-                <button type="button" onClick={onClose} className="chalkboard-desk-btn chalkboard-desk-btn--ghost">
-                  {t.close}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleApply()}
+                  className="chalkboard-desk-btn chalkboard-desk-btn--ghost"
+                >
+                  {t.subtask_composer_apply}
                 </button>
               </div>
             </div>
@@ -205,7 +235,7 @@ export function TaskListComposer({
         className="flex max-h-[88dvh] w-full max-w-lg flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="m-0 shrink-0 text-base font-semibold text-slate-800">{t.subtask_composer_title}</h2>
+        <h2 className="m-0 shrink-0 text-base font-semibold text-slate-800">{heading}</h2>
 
         <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2.5">
           {items.length === 0 ? (
@@ -213,11 +243,11 @@ export function TaskListComposer({
               {t.subtask_empty}
             </p>
           ) : (
-            <ul className="m-0 flex min-h-48 max-h-[52dvh] list-none flex-col gap-2.5 overflow-y-auto p-0">
+            <ul className="m-0 flex min-h-48 max-h-[52dvh] list-none flex-col gap-1.5 overflow-y-auto p-0">
               {items.map((text, index) => (
                 <li
                   key={`draft-${index}`}
-                  className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
+                  className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5"
                 >
                   <span className="min-w-0 flex-1 text-base text-slate-800">{text}</span>
                   <button
@@ -285,10 +315,11 @@ export function TaskListComposer({
         <div className="mt-3 flex shrink-0 justify-end">
           <button
             type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            disabled={busy}
+            onClick={() => void handleApply()}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            {t.close}
+            {t.subtask_composer_apply}
           </button>
         </div>
       </div>

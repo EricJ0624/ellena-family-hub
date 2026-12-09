@@ -339,19 +339,24 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
       if (cancelled) return;
       started = true;
       void (async () => {
-        const text = await generateAiGuide('guide', profile, logsRef.current, null, {
-          stream: false,
-          lifePhase: prenatal ? 'prenatal' : 'postnatal',
-        });
-        if (cancelled) return;
-        if (!text) {
-          delete weeklyAiAttemptRef.current[babyId];
-          return;
+        try {
+          const text = await generateAiGuide('guide', profile, logsRef.current, null, {
+            stream: false,
+            lifePhase: prenatal ? 'prenatal' : 'postnatal',
+          });
+          if (cancelled) return;
+          if (!text) {
+            delete weeklyAiAttemptRef.current[babyId];
+            return;
+          }
+          setAiGuideCache((prev) => ({
+            ...prev,
+            [babyId]: { text, fetchedAt: Date.now() },
+          }));
+        } catch {
+          // 백그라운드 주간 가이드 — 실패해도 오버레이/크래시 없이 재시도만 허용
+          if (!cancelled) delete weeklyAiAttemptRef.current[babyId];
         }
-        setAiGuideCache((prev) => ({
-          ...prev,
-          [babyId]: { text, fetchedAt: Date.now() },
-        }));
       })();
     }, prenatal ? 400 : 900);
 

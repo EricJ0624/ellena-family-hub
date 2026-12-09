@@ -102,6 +102,9 @@ interface FamilyTasksSectionProps {
     subtask_template_delete_confirm: string;
     subtask_add_list_btn: string;
     subtask_composer_title: string;
+    subtask_composer_apply: string;
+    subtask_composer_edit_title: string;
+    subtask_edit_btn: string;
     subtask_all_done: string;
   };
   chatDragOver: boolean;
@@ -190,7 +193,8 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
   const [todoError, setTodoError] = useState<string | null>(null);
   const todoTextRef = useRef<HTMLInputElement>(null);
   const todoWhoRef = useRef<HTMLSelectElement>(null);
-  const todoDueRef = useRef<HTMLInputElement>(null);
+  const todoDueDateRef = useRef<HTMLInputElement>(null);
+  const todoDueTimeRef = useRef<HTMLInputElement>(null);
   const todoRemind1hRef = useRef<HTMLInputElement>(null);
   const emptyStateRef = useRef<HTMLParagraphElement>(null);
   const chalkTodoListRef = useRef<HTMLDivElement>(null);
@@ -510,7 +514,8 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
         todoTextRef.current.value = raw ? sanitizeInput(raw, 100) : '';
       }
       if (todoWhoRef.current) todoWhoRef.current.value = '';
-      if (todoDueRef.current) todoDueRef.current.value = '';
+      if (todoDueDateRef.current) todoDueDateRef.current.value = '';
+      if (todoDueTimeRef.current) todoDueTimeRef.current.value = '';
       if (todoRemind1hRef.current) todoRemind1hRef.current.checked = true;
       setCreateTemplateId('');
       setCreateListDraft([]);
@@ -539,7 +544,12 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
 
     const selectedUserId = (todoWhoRef.current?.value ?? '').trim();
     const assignedToUserId = selectedUserId.length > 0 ? selectedUserId : null;
-    const dueAt = localInputValueToDueAtIso(todoDueRef.current?.value ?? '');
+    const dueDate = (todoDueDateRef.current?.value ?? '').trim();
+    const dueTime = (todoDueTimeRef.current?.value ?? '').trim();
+    // 날짜만 있으면 정오, 둘 다 있으면 합쳐 datetime-local 호환 문자열로
+    const dueLocal =
+      dueDate.length > 0 ? `${dueDate}T${dueTime || '12:00'}` : '';
+    const dueAt = localInputValueToDueAtIso(dueLocal);
     const remindOffsets: TaskRemindOffsetMinutes[] =
       dueAt && todoRemind1hRef.current?.checked !== false
         ? [...DEFAULT_TASK_REMIND_OFFSETS]
@@ -549,7 +559,8 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
     const draftItems = [...createListDraft];
     if (todoTextRef.current) todoTextRef.current.value = '';
     if (todoWhoRef.current) todoWhoRef.current.value = '';
-    if (todoDueRef.current) todoDueRef.current.value = '';
+    if (todoDueDateRef.current) todoDueDateRef.current.value = '';
+    if (todoDueTimeRef.current) todoDueTimeRef.current.value = '';
     setCreateTemplateId('');
     setCreateListDraft([]);
     setIsListComposerOpen(false);
@@ -750,15 +761,25 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
                       </select>
                     </div>
                     <div className="chalkboard-modal-field chalkboard-modal-field--due">
-                      <label className="chalkboard-modal-field-label" htmlFor="chalkboard-todo-due">
+                      <label className="chalkboard-modal-field-label" htmlFor="chalkboard-todo-due-date">
                         {t.todo_due_label}
                       </label>
-                      <input
-                        ref={todoDueRef}
-                        id="chalkboard-todo-due"
-                        type="datetime-local"
-                        className="chalkboard-form-input"
-                      />
+                      <div className="chalkboard-due-inputs">
+                        <input
+                          ref={todoDueDateRef}
+                          id="chalkboard-todo-due-date"
+                          type="date"
+                          className="chalkboard-form-input"
+                          aria-label={t.todo_due_label}
+                        />
+                        <input
+                          ref={todoDueTimeRef}
+                          id="chalkboard-todo-due-time"
+                          type="time"
+                          className="chalkboard-form-input"
+                          aria-label={t.todo_due_label}
+                        />
+                      </div>
                       <label className="chalkboard-modal-remind">
                         <input ref={todoRemind1hRef} type="checkbox" defaultChecked />
                         <span>{t.todo_remind_1h}</span>
@@ -773,36 +794,36 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
                     <label className="chalkboard-modal-field-label" htmlFor="chalkboard-todo-template">
                       {t.subtask_load_list}
                     </label>
-                      <div className="chalkboard-template-row">
-                        <select
-                          id="chalkboard-todo-template"
-                          className="chalkboard-form-input"
-                          value={createTemplateId}
-                          onChange={(e) => setCreateTemplateId(e.target.value)}
-                        >
-                          <option value="">{templateEmptyLabel}</option>
-                          {listTemplates.map((tpl) => (
-                            <option key={tpl.id} value={tpl.id}>
-                              {tpl.name} ({tpl.item_count})
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="chalkboard-btn-secondary chalkboard-template-add-btn"
-                          disabled={!createTemplateId.trim()}
-                          onClick={() => void handleDeleteSelectedTemplate()}
-                        >
-                          {t.subtask_template_delete}
-                        </button>
-                        <button
-                          type="button"
-                          className="chalkboard-btn-secondary chalkboard-template-add-btn"
-                          onClick={() => setIsListComposerOpen(true)}
-                        >
-                          {addListBtnLabel}
-                        </button>
-                      </div>
+                    <div className="chalkboard-template-row">
+                      <select
+                        id="chalkboard-todo-template"
+                        className="chalkboard-form-input"
+                        value={createTemplateId}
+                        onChange={(e) => setCreateTemplateId(e.target.value)}
+                      >
+                        <option value="">{templateEmptyLabel}</option>
+                        {listTemplates.map((tpl) => (
+                          <option key={tpl.id} value={tpl.id}>
+                            {tpl.name} ({tpl.item_count})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="chalkboard-btn-secondary chalkboard-template-add-btn"
+                        disabled={!createTemplateId.trim()}
+                        onClick={() => void handleDeleteSelectedTemplate()}
+                      >
+                        {t.subtask_template_delete}
+                      </button>
+                      <button
+                        type="button"
+                        className="chalkboard-btn-secondary chalkboard-template-add-btn"
+                        onClick={() => setIsListComposerOpen(true)}
+                      >
+                        {addListBtnLabel}
+                      </button>
+                    </div>
                   </div>
                   <div className="chalkboard-modal-actions chalkboard-modal-actions--in-stack">
                     <button
@@ -857,15 +878,25 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-slate-600" htmlFor="plain-todo-due">
+                  <label className="mb-1 block text-sm font-medium text-slate-600" htmlFor="plain-todo-due-date">
                     {t.todo_due_label}
                   </label>
-                  <input
-                    ref={todoDueRef}
-                    id="plain-todo-due"
-                    type="datetime-local"
-                    className="form-input w-full"
-                  />
+                  <div className="flex min-w-0 flex-wrap gap-2">
+                    <input
+                      ref={todoDueDateRef}
+                      id="plain-todo-due-date"
+                      type="date"
+                      className="form-input min-w-0 flex-1"
+                      aria-label={t.todo_due_label}
+                    />
+                    <input
+                      ref={todoDueTimeRef}
+                      id="plain-todo-due-time"
+                      type="time"
+                      className="form-input min-w-0 flex-1"
+                      aria-label={t.todo_due_label}
+                    />
+                  </div>
                   <div className="mt-2 flex flex-wrap gap-3 text-sm text-slate-600">
                     <label className="inline-flex items-center gap-1.5">
                       <input ref={todoRemind1hRef} type="checkbox" defaultChecked />
@@ -944,10 +975,15 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
       onCloseWithAllDone={() => {
         if (deskTaskId) markTaskDoneIfNeeded(deskTaskId);
       }}
+      onSubtasksChanged={() => {
+        void reloadProgress();
+      }}
       task={deskTask}
       currentGroupId={currentGroupId}
       getCurrentKey={getCurrentKey}
       CryptoService={CryptoService}
+      sanitizeInput={sanitizeInput}
+      saveTemplate={saveTemplate}
       isKidsTheme={isKidsTheme}
       translations={t}
     />
@@ -1043,28 +1079,37 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
                             ) : null}
                           </button>
                           <div className="min-w-0 flex-1">
-                            <span
-                              className={`block text-sm font-medium leading-tight text-slate-800 line-clamp-2 ${
-                                task.done ? 'line-through opacity-60' : ''
-                              }`}
-                            >
-                              {task.text}
-                            </span>
+                            <div className="flex w-full min-w-0 items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className={`min-w-0 max-w-[14rem] shrink text-sm font-medium leading-tight text-slate-800 line-clamp-2 ${
+                                    task.done ? 'line-through opacity-60' : ''
+                                  }`}
+                                >
+                                  {task.text}
+                                </span>
+                                {!isTempTaskId(task.id) ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openDesk(String(task.id));
+                                    }}
+                                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                  >
+                                    {t.todo_list_btn}
+                                  </button>
+                                ) : null}
+                              </div>
+                              <span
+                                className="min-w-0 max-w-[46%] shrink-0 text-right text-xs leading-snug text-slate-500 break-words"
+                                title={nick}
+                              >
+                                {nick}
+                              </span>
+                            </div>
                             {renderMeta(task)}
                           </div>
-                          {!isTempTaskId(task.id) ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openDesk(String(task.id));
-                              }}
-                              className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                            >
-                              {t.todo_list_btn}
-                            </button>
-                          ) : null}
-                          <span className="max-w-[30%] shrink truncate text-xs text-slate-500">{nick}</span>
                           {!task.done && !task.assigned_to_user_id && !isTempTaskId(task.id) ? (
                             <button
                               type="button"
@@ -1178,42 +1223,46 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
                       onDeleteRequest={() => handleDeleteTask(task.id)}
                     >
                       <div className="todo-content">
-                        <button
-                          type="button"
-                          className={`todo-checkbox ${task.done ? 'todo-checkbox-checked' : ''}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleTask(task.id);
-                          }}
-                          aria-checked={task.done}
-                          role="checkbox"
-                        >
-                          {task.done ? (
-                            <svg className="todo-checkmark" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path d="M5 13l4 4L19 7"></path>
-                            </svg>
-                          ) : null}
-                        </button>
-                        <div className="todo-text-wrapper">
-                          <div className="min-w-0 flex-1">
-                            <span className={`todo-text ${task.done ? 'todo-text-done' : ''}`}>
-                              {task.text}
-                            </span>
-                            {renderMeta(task)}
-                          </div>
-                          {!isTempTaskId(task.id) ? (
+                        <div className="todo-body">
+                          <div className="todo-row-primary">
                             <button
                               type="button"
+                              className={`todo-checkbox ${task.done ? 'todo-checkbox-checked' : ''}`}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openDesk(String(task.id));
+                                handleToggleTask(task.id);
                               }}
-                              className="chalkboard-btn-claim shrink-0"
+                              aria-checked={task.done}
+                              role="checkbox"
                             >
-                              {t.todo_list_btn}
+                              {task.done ? (
+                                <svg className="todo-checkmark" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path d="M5 13l4 4L19 7"></path>
+                                </svg>
+                              ) : null}
                             </button>
-                          ) : null}
-                          <span className="todo-assignee">{nick}</span>
+                            <div className="todo-row-start">
+                              <span className={`todo-text ${task.done ? 'todo-text-done' : ''}`}>
+                                {task.text}
+                              </span>
+                              {!isTempTaskId(task.id) ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openDesk(String(task.id));
+                                  }}
+                                  className="chalkboard-btn-claim"
+                                >
+                                  {t.todo_list_btn}
+                                </button>
+                              ) : null}
+                            </div>
+                            <span className="todo-assignee" title={nick}>
+                              {nick}
+                            </span>
+                          </div>
+                          {renderMeta(task)}
                         </div>
                         {!task.done && !task.assigned_to_user_id && !isTempTaskId(task.id) ? (
                           <button

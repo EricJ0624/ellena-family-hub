@@ -1,7 +1,6 @@
 /**
- * 임무 서브태스크 창 — 체크리스트 보기 전용 (체크·취소선·닫기).
- * 항목 추가/자주쓰는 저장은 TaskListComposer(임무 추가 모달)에서 처리.
- * 폼 state는 FamilyTasksSection 안에서만 유지 (대시보드 page로 올리지 않음).
+ * 임무 서브태스크 창 — 체크리스트 보기 + 수정(목록 작성 창).
+ * 폼 state는 FamilyTasksSection / 이 컴포넌트 안에만 둔다 (대시보드 page로 올리지 않음).
  */
 
 'use client';
@@ -10,10 +9,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { TopLayerDialog } from '@/app/components/TopLayerDialog';
 import { useFamilyTaskSubtasks } from '../hooks/useFamilyTaskSubtasks';
 import type { FamilyTask } from '../types';
+import { TaskListComposer, type TaskListComposerTranslations } from './TaskListComposer';
 
-export type TaskSubtaskDeskTranslations = {
+export type TaskSubtaskDeskTranslations = TaskListComposerTranslations & {
   subtask_desk_title: string;
-  subtask_empty: string;
+  subtask_edit_btn: string;
+  subtask_composer_edit_title: string;
   subtask_all_done: string;
   close: string;
 };
@@ -23,6 +24,8 @@ type Props = {
   onClose: () => void;
   /** 목록이 전부 완료인 채 닫을 때 — 부모 임무를 완료 처리 */
   onCloseWithAllDone?: () => void;
+  /** 목록 교체 후 진행률 등 갱신 */
+  onSubtasksChanged?: () => void;
   task: FamilyTask | null;
   currentGroupId: string | null;
   getCurrentKey: () => string;
@@ -30,6 +33,8 @@ type Props = {
     encrypt: (data: any, key: string) => string;
     decrypt: (cipher: string, key: string) => any;
   };
+  sanitizeInput: (input: string | null | undefined, maxLength?: number) => string;
+  saveTemplate: (name: string, itemTexts: string[]) => Promise<string>;
   isKidsTheme: boolean;
   translations: TaskSubtaskDeskTranslations;
 };
@@ -63,15 +68,18 @@ export function TaskSubtaskDesk({
   open,
   onClose,
   onCloseWithAllDone,
+  onSubtasksChanged,
   task,
   currentGroupId,
   getCurrentKey,
   CryptoService,
+  sanitizeInput,
+  saveTemplate,
   isKidsTheme,
   translations: t,
 }: Props) {
   const taskId = task && !/^\d+$/.test(String(task.id)) ? String(task.id) : null;
-  const { items, loading, toggleSubtask } = useFamilyTaskSubtasks({
+  const { items, loading, toggleSubtask, replaceSubtaskTexts } = useFamilyTaskSubtasks({
     taskId: open ? taskId : null,
     currentGroupId,
     getCurrentKey,
@@ -79,6 +87,8 @@ export function TaskSubtaskDesk({
   });
 
   const [showAllDone, setShowAllDone] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState<string[]>([]);
   const celebratedRef = useRef(false);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const itemsRef = useRef(items);
@@ -88,6 +98,8 @@ export function TaskSubtaskDesk({
     if (!open) {
       celebratedRef.current = false;
       setShowAllDone(false);
+      setEditing(false);
+      setEditDraft([]);
       if (bannerTimerRef.current) {
         clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = null;
@@ -123,6 +135,7 @@ export function TaskSubtaskDesk({
     void toggleSubtask(itemId, nextDone)
       .then(() => {
         celebrateIfAllDone(allDone);
+        onSubtasksChanged?.();
       })
       .catch(() => {
         /* 훅에서 롤백 — 실패 시 축하 없음 */
@@ -135,6 +148,40 @@ export function TaskSubtaskDesk({
     if (allDone) onCloseWithAllDone?.();
     onClose();
   };
+
+  /** 편집 중 Escape/배경 — Desk까지 닫지 않고 편집만 취소 */
+  const handleDeskLayerClose = () => {
+    if (editing) {
+      setEditing(false);
+      return;
+    }
+    handleClose();
+  };
+
+  const openEditor = () => {
+    setEditDraft(items.map((row) => row.text));
+    setEditing(true);
+  };
+
+  const applyEditor = async () => {
+    await replaceSubtaskTexts(editDraft);
+    onSubtasksChanged?.();
+  };
+
+  const editComposer = (
+    <TaskListComposer
+      open={editing}
+      onClose={() => setEditing(false)}
+      onApply={applyEditor}
+      titleOverride={t.subtask_composer_edit_title}
+      items={editDraft}
+      onChangeItems={setEditDraft}
+      sanitizeInput={sanitizeInput}
+      isKidsTheme={isKidsTheme}
+      translations={t}
+      saveTemplate={saveTemplate}
+    />
+  );
 
   const allDoneBanner = showAllDone ? (
     <p
@@ -151,118 +198,142 @@ export function TaskSubtaskDesk({
 
   if (isKidsTheme) {
     return (
-      <TopLayerDialog open={open} onClose={handleClose}>
-        <div
-          className="chalkboard-modal-frame chalkboard-modal-frame--stack chalkboard-modal-frame--desk"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="chalkboard-modal-container">
-            <div className="chalkboard-modal-stack chalkboard-modal-stack--desk">
-              <h2 className="chalkboard-modal-heading chalkboard-modal-heading--in-stack chalkboard-modal-heading--desk">
-                {t.subtask_desk_title}
-                {task?.text ? ` — ${task.text}` : ''}
-              </h2>
+      <>
+        <TopLayerDialog open={open} onClose={handleDeskLayerClose}>
+          <div
+            className="chalkboard-modal-frame chalkboard-modal-frame--stack chalkboard-modal-frame--desk"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="chalkboard-modal-container">
+              <div className="chalkboard-modal-stack chalkboard-modal-stack--desk">
+                <h2 className="chalkboard-modal-heading chalkboard-modal-heading--in-stack chalkboard-modal-heading--desk">
+                  {t.subtask_desk_title}
+                  {task?.text ? ` — ${task.text}` : ''}
+                </h2>
 
-              <div className="chalkboard-desk-body">
-                {loading ? (
-                  <p className="chalkboard-desk-empty">…</p>
-                ) : items.length === 0 ? (
-                  <p className="chalkboard-desk-empty">{t.subtask_empty}</p>
-                ) : (
-                  <ul className="chalkboard-desk-list">
-                    {items.map((item) => (
-                      <li key={item.id} className="chalkboard-desk-item">
-                        <button
-                          type="button"
-                          className="desk-check"
-                          onClick={() => handleToggle(item.id, !item.done)}
-                          aria-checked={item.done}
-                          role="checkbox"
-                        >
-                          {item.done ? '✓' : ''}
-                        </button>
-                        <span className={`desk-text${item.done ? ' is-done' : ''}`}>{item.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {allDoneBanner}
-              </div>
+                <div className="chalkboard-desk-body">
+                  {loading ? (
+                    <p className="chalkboard-desk-empty">…</p>
+                  ) : items.length === 0 ? (
+                    <p className="chalkboard-desk-empty">{t.subtask_empty}</p>
+                  ) : (
+                    <ul className="chalkboard-desk-list">
+                      {items.map((item) => (
+                        <li key={item.id} className="chalkboard-desk-item">
+                          <button
+                            type="button"
+                            className="desk-check"
+                            onClick={() => handleToggle(item.id, !item.done)}
+                            aria-checked={item.done}
+                            role="checkbox"
+                          >
+                            {item.done ? '✓' : ''}
+                          </button>
+                          <span className={`desk-text${item.done ? ' is-done' : ''}`}>{item.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {allDoneBanner}
+                </div>
 
-              <div className="chalkboard-desk-actions">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="chalkboard-desk-btn chalkboard-desk-btn--ghost"
-                >
-                  {t.close}
-                </button>
+                <div className="chalkboard-desk-actions">
+                  {taskId ? (
+                    <button
+                      type="button"
+                      onClick={openEditor}
+                      className="chalkboard-desk-btn chalkboard-desk-btn--ghost"
+                    >
+                      {t.subtask_edit_btn}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="chalkboard-desk-btn chalkboard-desk-btn--ghost"
+                  >
+                    {t.close}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </TopLayerDialog>
+        </TopLayerDialog>
+        {editComposer}
+      </>
     );
   }
 
   return (
-    <TopLayerDialog open={open} onClose={handleClose}>
-      <div
-        className="flex max-h-[88dvh] w-full max-w-lg flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="m-0 shrink-0 text-base font-semibold text-slate-800">
-          {t.subtask_desk_title}
-          {task?.text ? ` — ${task.text}` : ''}
-        </h2>
+    <>
+      <TopLayerDialog open={open} onClose={handleDeskLayerClose}>
+        <div
+          className="flex max-h-[88dvh] w-full max-w-lg flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h2 className="m-0 shrink-0 text-base font-semibold text-slate-800">
+            {t.subtask_desk_title}
+            {task?.text ? ` — ${task.text}` : ''}
+          </h2>
 
-        <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2.5">
-          {loading ? (
-            <p className="flex min-h-48 flex-1 items-center justify-center text-sm text-slate-500">…</p>
-          ) : items.length === 0 ? (
-            <p className="flex min-h-48 flex-1 items-center justify-center text-sm text-slate-500">
-              {t.subtask_empty}
-            </p>
-          ) : (
-            <ul className="m-0 flex min-h-48 max-h-[52dvh] list-none flex-col gap-2.5 overflow-y-auto p-0">
-              {items.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
-                >
-                  <button
-                    type="button"
-                    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-300 bg-white text-sm"
-                    onClick={() => handleToggle(item.id, !item.done)}
-                    aria-checked={item.done}
-                    role="checkbox"
+          <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2.5">
+            {loading ? (
+              <p className="flex min-h-48 flex-1 items-center justify-center text-sm text-slate-500">…</p>
+            ) : items.length === 0 ? (
+              <p className="flex min-h-48 flex-1 items-center justify-center text-sm text-slate-500">
+                {t.subtask_empty}
+              </p>
+            ) : (
+              <ul className="m-0 flex min-h-48 max-h-[52dvh] list-none flex-col gap-1.5 overflow-y-auto p-0">
+                {items.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5"
                   >
-                    {item.done ? '✓' : ''}
-                  </button>
-                  <span
-                    className={`min-w-0 flex-1 text-base text-slate-800 ${
-                      item.done ? 'line-through opacity-60' : ''
-                    }`}
-                  >
-                    {item.text}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {allDoneBanner}
-        </div>
+                    <button
+                      type="button"
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-300 bg-white text-sm"
+                      onClick={() => handleToggle(item.id, !item.done)}
+                      aria-checked={item.done}
+                      role="checkbox"
+                    >
+                      {item.done ? '✓' : ''}
+                    </button>
+                    <span
+                      className={`min-w-0 flex-1 text-base text-slate-800 ${
+                        item.done ? 'line-through opacity-60' : ''
+                      }`}
+                    >
+                      {item.text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {allDoneBanner}
+          </div>
 
-        <div className="mt-3 flex shrink-0 justify-end">
-          <button
-            type="button"
-            onClick={handleClose}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            {t.close}
-          </button>
+          <div className="mt-3 flex shrink-0 justify-end gap-2">
+            {taskId ? (
+              <button
+                type="button"
+                onClick={openEditor}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {t.subtask_edit_btn}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleClose}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {t.close}
+            </button>
+          </div>
         </div>
-      </div>
-    </TopLayerDialog>
+      </TopLayerDialog>
+      {editComposer}
+    </>
   );
 }

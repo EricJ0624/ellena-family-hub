@@ -1,6 +1,5 @@
 /**
- * 가족 임무 서브태스크 — 목록 조회·체크 토글·진행률, Realtime.
- * 항목 추가/수정/삭제는 임무 추가 시 초안·템플릿으로만 생성 (보기 창은 체크 전용).
+ * 가족 임무 서브태스크 — 목록 조회·체크 토글·진행률·목록 교체, Realtime.
  * 대시보드 page state에 올리지 않고 FamilyTasksSection 안에서만 사용.
  */
 
@@ -215,10 +214,80 @@ export function useFamilyTaskSubtasks(input: {
     [currentGroupId],
   );
 
+  /**
+   * 편집 적용: 문구 목록으로 맞춤.
+   * delete-all+insert 대신 diff — insert 실패 시 기존 행이 통째로 사라지지 않게 함.
+   * 동일 문구는 완료 상태 유지.
+   */
+  const replaceSubtaskTexts = useCallback(
+    async (titles: string[]) => {
+      if (!taskId || !currentGroupId || /^\d+$/.test(taskId)) {
+        throw new Error('invalid task');
+      }
+      const session = await waitForSupabaseSession(supabase);
+      if (!session?.access_token) throw new Error('no session');
+
+      const cleaned = titles.map((t) => t.trim()).filter(Boolean);
+      const prev = itemsRef.current;
+      const used = new Set<string>();
+      const toKeep: Array<{ id: string; sort_order: number }> = [];
+      const toInsert: Array<{ text: string; sort_order: number }> = [];
+
+      cleaned.forEach((text, index) => {
+        const match = prev.find((p) => p.text === text && !used.has(p.id));
+        if (match) {
+          used.add(match.id);
+          toKeep.push({ id: match.id, sort_order: index });
+        } else {
+          toInsert.push({ text, sort_order: index });
+        }
+      });
+      const toDelete = prev.filter((p) => !used.has(p.id)).map((p) => p.id);
+
+      // 1) 신규 먼저 — 실패해도 기존 유지
+      if (toInsert.length > 0) {
+        const key = getCurrentKey();
+        const rows = toInsert.map((row) => ({
+          task_id: taskId,
+          group_id: currentGroupId,
+          title: CryptoService.encrypt(row.text, key),
+          is_done: false,
+          sort_order: row.sort_order,
+        }));
+        const { error: insError } = await supabase.from('family_task_subtasks').insert(rows);
+        if (insError) throw insError;
+      }
+
+      // 2) 유지 행 순서만 갱신
+      for (const row of toKeep) {
+        const { error: updError } = await supabase
+          .from('family_task_subtasks')
+          .update({ sort_order: row.sort_order })
+          .eq('id', row.id)
+          .eq('group_id', currentGroupId);
+        if (updError) throw updError;
+      }
+
+      // 3) 제거된 항목만 삭제
+      if (toDelete.length > 0) {
+        const { error: delError } = await supabase
+          .from('family_task_subtasks')
+          .delete()
+          .in('id', toDelete)
+          .eq('group_id', currentGroupId);
+        if (delError) throw delError;
+      }
+
+      await load();
+    },
+    [taskId, currentGroupId, getCurrentKey, CryptoService, load],
+  );
+
   return {
     items,
     loading,
     toggleSubtask,
+    replaceSubtaskTexts,
     reload: load,
   };
 }

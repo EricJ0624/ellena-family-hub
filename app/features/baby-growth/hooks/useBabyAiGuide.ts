@@ -326,7 +326,13 @@ export function useBabyAiGuide({ userId }: UseBabyAiGuideProps) {
 
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
-          throw new Error(errJson?.error ?? `HTTP ${res.status}`);
+          // 예상 가능한 API 실패(고부하·쿼터 등)는 throw 하지 않음 — 개발 오버레이 방지
+          const msg =
+            (typeof errJson?.error === 'string' && errJson.error) ||
+            `HTTP ${res.status}`;
+          if (!ac.signal.aborted) setError(msg);
+          console.warn('[useBabyAiGuide] AI 요청 실패:', msg);
+          return null;
         }
 
         if (useStream && res.body) {
@@ -377,7 +383,8 @@ export function useBabyAiGuide({ userId }: UseBabyAiGuideProps) {
           return null;
         }
         const msg = err instanceof Error ? err.message : 'AI 응답을 받지 못했습니다.';
-        console.error('[useBabyAiGuide] AI 오류:', err);
+        // Error 객체를 console.error 하면 Next 개발 오버레이가 뜨므로 문자열만 기록
+        console.warn('[useBabyAiGuide] AI 오류:', msg);
         setError(msg);
         return null;
       } finally {

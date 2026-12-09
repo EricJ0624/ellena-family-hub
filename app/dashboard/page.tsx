@@ -695,6 +695,9 @@ export default function FamilyHub() {
     subtask_template_delete_confirm: getDashboardTranslation(lang, 'subtask_template_delete_confirm'),
     subtask_add_list_btn: getDashboardTranslation(lang, 'subtask_add_list_btn'),
     subtask_composer_title: getDashboardTranslation(lang, 'subtask_composer_title'),
+    subtask_composer_apply: getDashboardTranslation(lang, 'subtask_composer_apply'),
+    subtask_composer_edit_title: getDashboardTranslation(lang, 'subtask_composer_edit_title'),
+    subtask_edit_btn: getDashboardTranslation(lang, 'subtask_edit_btn'),
     subtask_all_done: getDashboardTranslation(lang, 'subtask_all_done'),
   }), [lang]);
 

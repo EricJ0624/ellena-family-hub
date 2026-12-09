@@ -112,14 +112,14 @@ export function TaskSwipeRow({ children, onDeleteRequest, className, disabled }:
   return (
     <div
       ref={rootRef}
-      className={`relative touch-pan-y ${className ?? ''}`}
+      className={`relative w-full min-w-0 touch-pan-y ${className ?? ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
       <div
-        className="relative transition-transform duration-150 ease-out will-change-transform"
+        className="relative w-full min-w-0 transition-transform duration-150 ease-out will-change-transform"
         style={{ transform: offsetX ? `translateX(${offsetX}px)` : undefined }}
       >
         {children}
