@@ -6,6 +6,8 @@ import { useBabyGrowthRecords } from '../hooks/useBabyGrowthRecords';
 import { buildVaccineDDayViews } from '../utils/vaccination-schedule';
 import type { BabyProfile, VaccineDDayView } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import { localizeVaccineDisease, localizeVaccineLabel } from '@/lib/translations/baby-growth-ui';
 
 interface VaccinationScheduleProps {
   profile: BabyProfile;
@@ -20,6 +22,7 @@ const fieldClass =
 export function VaccinationSchedule({
   profile, currentGroupId, userId, t,
 }: VaccinationScheduleProps) {
+  const { ui } = useBabyGrowthUi();
   const [views, setViews] = useState<VaccineDDayView[]>([]);
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<VaccineDDayView | 'custom' | null>(null);
@@ -87,19 +90,19 @@ export function VaccinationSchedule({
       <h2 className="text-base font-bold">{t.vaccine_title}</h2>
 
       {overdue.length > 0 && (
-        <Section title="⚠️ 지연" color="red">
+        <Section title={`⚠️ ${ui.vaccine_overdue}`} color="red">
           {overdue.map((view) => <VaccineRow key={view.vaccineKey} view={view} t={t} onOpen={setEditor} />)}
         </Section>
       )}
 
       {upcoming.length > 0 && (
-        <Section title="📅 예정" color="blue">
+        <Section title={`📅 ${ui.vaccine_upcoming}`} color="blue">
           {upcoming.map((view) => <VaccineRow key={view.vaccineKey} view={view} t={t} onOpen={setEditor} />)}
         </Section>
       )}
 
       {done.length > 0 && (
-        <Section title="✅ 완료" color="green">
+        <Section title={`✅ ${ui.vaccine_done_section}`} color="green">
           {done.map((view) => <VaccineRow key={view.vaccineKey} view={view} t={t} onOpen={setEditor} />)}
         </Section>
       )}
@@ -149,6 +152,11 @@ function Section({
 function VaccineRow({
   view, t, onOpen,
 }: { view: VaccineDDayView; t: BabyGrowthTranslations; onOpen: (view: VaccineDDayView) => void }) {
+  const { lang } = useBabyGrowthUi();
+  const label = view.isCustom ? view.label : localizeVaccineLabel(view.vaccineKey, view.label, lang);
+  const disease = view.isCustom
+    ? (view.disease || view.productName)
+    : (localizeVaccineDisease(view.vaccineKey, view.disease, lang) || view.productName);
   const ddayLabel =
     view.daysUntil === 0
       ? t.vaccine_dday_today
@@ -170,9 +178,9 @@ function VaccineRow({
     >
       <span className="text-base">{view.isDone ? '✅' : '💉'}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{view.label}</p>
-        {(view.disease || view.productName) && (
-          <p className="truncate text-xs text-gray-400">{view.disease || view.productName}</p>
+        <p className="truncate text-sm font-medium">{label}</p>
+        {disease && (
+          <p className="truncate text-xs text-gray-400">{disease}</p>
         )}
       </div>
       <div className="shrink-0 text-right">
@@ -208,7 +216,11 @@ function VaccineEditor({
     notes: string;
   }) => Promise<void>;
 }) {
+  const { lang } = useBabyGrowthUi();
   const isCustom = !view || view.isCustom;
+  const editorTitle = view
+    ? (view.isCustom ? view.label : localizeVaccineLabel(view.vaccineKey, view.label, lang))
+    : t.vaccine_custom_add;
   const [vaccineKey] = useState(() => view?.vaccineKey ?? `custom:${crypto.randomUUID()}`);
   const [name, setName] = useState(view?.isCustom ? view.label : '');
   const [date, setDate] = useState(view?.administeredAt ?? '');
@@ -247,7 +259,7 @@ function VaccineEditor({
     <div className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/40 sm:items-center">
       <div className="w-full max-w-md rounded-t-2xl bg-white p-4 dark:bg-gray-900 sm:rounded-2xl">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-bold">{view ? view.label : t.vaccine_custom_add}</h3>
+          <h3 className="text-sm font-bold">{editorTitle}</h3>
           <button type="button" onClick={onClose} className="text-sm text-gray-500">{t.close}</button>
         </div>
         {view && !view.isCustom && (

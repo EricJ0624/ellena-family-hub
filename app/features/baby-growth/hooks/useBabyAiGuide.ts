@@ -17,6 +17,8 @@ import {
   type AiUserProvider,
 } from '@/lib/ai-user-key';
 import type { BabyProfile, BabyDailyLog, BabyGrowthRecord } from '../types';
+import type { LangCode } from '@/lib/language-fonts';
+import { AI_REPLY_LANGUAGE, getBabyGrowthUi, langToLocale } from '@/lib/translations/baby-growth-ui';
 import { calcAgeInDays, calcAgeInMonths } from '../utils/age-calculator';
 import {
   displayBabyName,
@@ -58,13 +60,13 @@ function migrateLegacyKeys(userId: string): void {
 // 프롬프트 빌더
 // ---------------------------------------------------------------------------
 
-function serializeLogs(logs: BabyDailyLog[], hours: number): string {
+function serializeLogs(logs: BabyDailyLog[], hours: number, locale = 'ko-KR'): string {
   const cutoff = new Date(Date.now() - hours * 3_600_000);
   const recent = logs.filter((l) => new Date(l.logged_at) >= cutoff);
 
   const lines: string[] = [];
   for (const l of recent) {
-    const time = new Date(l.logged_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    const time = new Date(l.logged_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     switch (l.log_type) {
       case 'feeding':
         if (l.feeding_type === 'breast_left' || l.feeding_type === 'breast_right') {
@@ -117,7 +119,10 @@ function buildPromptPayload(
   mode: AiMode,
   qaQuestion?: string,
   lifePhase: 'prenatal' | 'postnatal' = 'postnatal',
+  lang: LangCode = 'ko',
 ): { systemPrompt: string; userPrompt: string } {
+  const replyLang = AI_REPLY_LANGUAGE[lang] ?? 'Korean';
+  const locale = langToLocale(lang);
   const prenatal = lifePhase === 'prenatal' || isPrenatal(baby);
   const shownName = displayBabyName(baby);
 
@@ -140,24 +145,25 @@ function buildPromptPayload(
             '당신은 산부인과·산전 케어를 돕는 전문 가이드입니다. ' +
             '임신 주수(예정일 기준 추정)에 맞는 주의사항과 산모·태아 케어를 간결히 안내하세요. ' +
             '의학적 진단은 하지 말고 필요 시 병원 상담을 권고하세요. ' +
-            '응답 마지막 줄에는 반드시 `요약: …` 형식의 20자 이내 한 줄 요약을 붙이세요.',
+            `Reply entirely in ${replyLang}. Do not answer in Korean unless ${replyLang} is Korean. ` +
+            '응답 마지막 줄에는 반드시 `요약: …` 형식의 한 줄 요약을 붙이세요. 요약 내용도 같은 언어로 쓰세요.',
           userPrompt:
-            `${baseContext}\n\n오늘의 산전 가이드를 한국어로 3~4문장 본문으로 작성한 뒤, 마지막 줄에만 \`요약: (20자 이내)\` 을 추가해 주세요.`,
+            `${baseContext}\n\nWrite today's prenatal guide in ${replyLang} as 3-4 sentences, then add a last line \`요약: (short summary)\`.`,
         };
       case 'diary':
         return {
           systemPrompt: '당신은 따뜻한 임신 일기 작가입니다. 산모의 시각으로 오늘을 기록해 주세요.',
-          userPrompt: `${baseContext}\n\n오늘의 임신 일기 초안을 한국어로 150~200자로 작성해 주세요.`,
+          userPrompt: `${baseContext}\n\nWrite today's pregnancy diary draft entirely in ${replyLang}, about 150-200 characters. Do not write in Korean unless ${replyLang} is Korean.`,
         };
       case 'schedule':
         return {
           systemPrompt: '당신은 산전 일정 도우미입니다. 주수에 맞는 검진·휴식·영양 일과를 제안하세요.',
-          userPrompt: `${baseContext}\n\n내일 산전 일과 제안을 한국어로 작성해 주세요.`,
+          userPrompt: `${baseContext}\n\nWrite tomorrow's prenatal schedule suggestions entirely in ${replyLang}. Do not write in Korean unless ${replyLang} is Korean.`,
         };
       case 'qa':
         return {
           systemPrompt:
-            '당신은 친절한 산전 케어 AI입니다. 의학적 진단은 하지 않고 필요 시 산부인과 상담을 권고하세요.',
+            `당신은 친절한 산전 케어 AI입니다. 의학적 진단은 하지 않고 필요 시 산부인과 상담을 권고하세요. Reply entirely in ${replyLang}. Do not answer in Korean unless ${replyLang} is Korean.`,
           userPrompt: `${baseContext}\n\n질문: ${qaQuestion ?? '임신 중 궁금한 점이 있습니다.'}`,
         };
     }
@@ -182,8 +188,8 @@ function buildPromptPayload(
     if (latestGrowth.head_cm) contextLines.push(`최근 머리둘레: ${latestGrowth.head_cm}cm`);
   }
 
-  const logs48h = serializeLogs(logs, 48);
-  const logs24h = serializeLogs(logs, 24);
+  const logs48h = serializeLogs(logs, 48, locale);
+  const logs24h = serializeLogs(logs, 24, locale);
 
   const baseContext = `${contextLines.join('\n')}\n\n[최근 48시간 기록]\n${logs48h}`;
 
@@ -194,18 +200,19 @@ function buildPromptPayload(
           '당신은 소아과 전문의와 협력하는 전문 육아 가이드입니다. ' +
           '아래 아기 정보를 바탕으로 오늘 하루 주의할 사항과 발달에 맞는 활동을 간결하게 안내해 주세요. ' +
           '의학적 판단이 필요한 경우 반드시 의사 상담을 권고하세요. ' +
+          `Reply entirely in ${replyLang}. Do not answer in Korean unless ${replyLang} is Korean. ` +
           '응답 마지막 줄에는 반드시 홈 배너용 한 줄 요약을 `요약: …` 형식으로 붙이세요. ' +
-          '요약은 키워드·짧은 문장으로 20자 이내, 본문과 중복되지 않게 쓰세요.',
+          '요약은 키워드·짧은 문장으로 쓰고, 요약 내용도 같은 언어로 쓰세요.',
         userPrompt:
-          `${baseContext}\n\n위 정보를 바탕으로 오늘의 육아 가이드를 한국어로 3~4문장 본문으로 작성한 뒤, ` +
-          `마지막 줄에만 \`요약: (20자 이내 한 줄)\` 을 추가해 주세요.`,
+          `${baseContext}\n\nWrite today's parenting guide in ${replyLang} as 3-4 sentences, ` +
+          `then add a last line \`요약: (short summary)\`.`,
       };
     case 'diary':
       return {
         systemPrompt:
           '당신은 따뜻하고 감성적인 육아 일기 작가입니다. ' +
           '아래 아기 성장 데이터를 바탕으로 부모의 시각에서 오늘 하루 아기와의 소중한 순간을 담은 일기 초안을 작성해 주세요.',
-        userPrompt: `${baseContext}\n\n위 정보를 바탕으로 오늘의 육아 일기 초안을 한국어로 150~200자로 작성해 주세요.`,
+        userPrompt: `${baseContext}\n\nWrite today's parenting diary draft entirely in ${replyLang}, about 150-200 characters. Do not write in Korean unless ${replyLang} is Korean.`,
       };
     case 'schedule': {
       const feedingLogs = logs.filter((l) => l.log_type === 'feeding');
@@ -218,14 +225,14 @@ function buildPromptPayload(
         systemPrompt:
           '당신은 아기 일과 패턴 분석 전문가입니다. ' +
           '아래 최근 24시간 수유·수면 데이터를 바탕으로 다음 24시간의 예상 일과를 시간대별로 간결하게 예측해 주세요.',
-        userPrompt: `${scheduleContext}\n\n위 패턴을 바탕으로 내일 예상 수유·수면 일과를 한국어로 작성해 주세요. (형식: HH:MM - 활동 예시)`,
+        userPrompt: `${scheduleContext}\n\nWrite tomorrow's expected feeding and sleep schedule entirely in ${replyLang}. Do not write in Korean unless ${replyLang} is Korean. (format: HH:MM - activity)`,
       };
     }
     case 'qa':
       return {
         systemPrompt:
           '당신은 친절한 육아 전문 AI 어시스턴트입니다. ' +
-          '아기 정보와 최근 기록을 참고하여 부모의 질문에 정확하고 도움이 되는 답변을 한국어로 제공해 주세요. ' +
+          `아기 정보와 최근 기록을 참고하여 부모의 질문에 정확하고 도움이 되는 답변을 ${replyLang}로 제공해 주세요. Do not answer in Korean unless ${replyLang} is Korean. ` +
           '의학적 진단은 하지 않고, 필요 시 소아과 상담을 권고하세요.',
         userPrompt: `${baseContext}\n\n질문: ${qaQuestion ?? '아기의 현재 상태에 대해 궁금한 점이 있습니다.'}`,
       };
@@ -284,11 +291,12 @@ export function useBabyAiGuide({ userId }: UseBabyAiGuideProps) {
       baby: BabyProfile,
       recentLogs: BabyDailyLog[],
       latestGrowth: BabyGrowthRecord | null,
-      options?: { qaQuestion?: string; stream?: boolean; lifePhase?: 'prenatal' | 'postnatal' }
+      options?: { qaQuestion?: string; stream?: boolean; lifePhase?: 'prenatal' | 'postnatal'; lang?: LangCode }
     ): Promise<string | null> => {
+      const lang = options?.lang ?? 'ko';
       const stored = getStoredAiKey(userId);
       if (!stored) {
-        setError('API 키가 필요합니다. 설정에서 키를 등록해 주세요.');
+        setError(getBabyGrowthUi(lang).ai_key_required_error);
         return null;
       }
 
@@ -308,6 +316,7 @@ export function useBabyAiGuide({ userId }: UseBabyAiGuideProps) {
           mode,
           options?.qaQuestion,
           options?.lifePhase ?? (isPrenatal(baby) ? 'prenatal' : 'postnatal'),
+          lang,
         );
 
         const useStream = options?.stream ?? true;
@@ -382,7 +391,7 @@ export function useBabyAiGuide({ userId }: UseBabyAiGuideProps) {
         if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
           return null;
         }
-        const msg = err instanceof Error ? err.message : 'AI 응답을 받지 못했습니다.';
+        const msg = err instanceof Error ? err.message : getBabyGrowthUi(lang).ai_no_response;
         // Error 객체를 console.error 하면 Next 개발 오버레이가 뜨므로 문자열만 기록
         console.warn('[useBabyAiGuide] AI 오류:', msg);
         setError(msg);

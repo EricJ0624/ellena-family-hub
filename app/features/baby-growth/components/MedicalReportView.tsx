@@ -4,6 +4,8 @@ import React, { useMemo, useState } from 'react';
 import type { BabyCheckup, BabyDailyLog, BabyDailyLogDraft } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
 import { BABY_SYMPTOM_CHIPS, BABY_SYMPTOM_EMOJI } from '../utils/symptom-chips';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import type { BabyGrowthUi } from '@/lib/translations/baby-growth-ui';
 import {
   type DayGroup,
   formatClockTime,
@@ -27,12 +29,13 @@ interface MedicalReportViewProps {
 }
 
 export function MedicalReportView({ logs, t, checkups, babyId, groupId, onAddLog }: MedicalReportViewProps) {
+  const { ui, locale } = useBabyGrowthUi();
   const [tags, setTags] = useState<string[]>([]);
   const [symptomNote, setSymptomNote] = useState('');
   const [copied, setCopied] = useState(false);
   const [savingSymptom, setSavingSymptom] = useState(false);
 
-  const columns = useMemo(() => buildSymptomColumns(logs, t), [logs, t]);
+  const columns = useMemo(() => buildSymptomColumns(logs, t, ui, locale), [logs, t, ui, locale]);
 
   const summaryText = useMemo(() => {
     const lines = [t.report_title];
@@ -126,7 +129,7 @@ export function MedicalReportView({ logs, t, checkups, babyId, groupId, onAddLog
                   on ? 'bg-rose-500 text-white' : 'bg-gray-100 dark:bg-gray-800'
                 }`}
               >
-                {chip}
+                {ui.symptom[chip]}
               </button>
             );
           })}
@@ -206,7 +209,7 @@ export function MedicalReportView({ logs, t, checkups, babyId, groupId, onAddLog
                   {c.checkup_type}
                 </span>
                 <span className="flex-1 text-xs text-gray-600 dark:text-gray-400">
-                  {new Date(c.checkup_date).toLocaleDateString('ko-KR', {
+                  {new Date(c.checkup_date).toLocaleDateString(locale, {
                     month: 'short',
                     day: 'numeric',
                   })}
@@ -242,7 +245,12 @@ function isDiarrheaConsistency(value: string | null | undefined): boolean {
   return value === 'loose' || value === 'watery';
 }
 
-function buildSymptomColumns(logs: BabyDailyLog[], t: BabyGrowthTranslations): SymptomColumn[] {
+function buildSymptomColumns(
+  logs: BabyDailyLog[],
+  t: BabyGrowthTranslations,
+  ui: BabyGrowthUi,
+  locale: string,
+): SymptomColumn[] {
   const typeMap: Record<string, string> = {
     wet: t.diaper_wet,
     dirty: t.diaper_dirty,
@@ -289,7 +297,7 @@ function buildSymptomColumns(logs: BabyDailyLog[], t: BabyGrowthTranslations): S
         id: `s-설사-${l.id}`,
         at: new Date(l.logged_at).getTime(),
         label: formatClockTime(l.logged_at),
-        text: l.notes?.trim() || '설사',
+        text: l.notes?.trim() || ui.symptom['설사'],
       });
     }
   }
@@ -297,9 +305,9 @@ function buildSymptomColumns(logs: BabyDailyLog[], t: BabyGrowthTranslations): S
   const otherChips = BABY_SYMPTOM_CHIPS.filter((c) => c !== '열' && c !== '설사');
 
   const rawColumns: { key: string; title: string; emoji: string; items: TimelineItem[] }[] = [
-    { key: 'fever', title: '열', emoji: BABY_SYMPTOM_EMOJI['열'], items: feverItems },
+    { key: 'fever', title: ui.symptom['열'], emoji: BABY_SYMPTOM_EMOJI['열'], items: feverItems },
     { key: 'medication', title: t.log_medication, emoji: '💊', items: medicationItems },
-    { key: 'diarrhea', title: '설사', emoji: BABY_SYMPTOM_EMOJI['설사'], items: diarrheaItems },
+    { key: 'diarrhea', title: ui.symptom['설사'], emoji: BABY_SYMPTOM_EMOJI['설사'], items: diarrheaItems },
   ];
 
   for (const chip of otherChips) {
@@ -309,10 +317,10 @@ function buildSymptomColumns(logs: BabyDailyLog[], t: BabyGrowthTranslations): S
         id: `s-${chip}-${l.id}`,
         at: new Date(l.logged_at).getTime(),
         label: formatClockTime(l.logged_at),
-        text: l.notes?.trim() || chip,
+        text: l.notes?.trim() || ui.symptom[chip],
       }));
     if (items.length === 0) continue;
-    rawColumns.push({ key: chip, title: chip, emoji: BABY_SYMPTOM_EMOJI[chip], items });
+    rawColumns.push({ key: chip, title: ui.symptom[chip], emoji: BABY_SYMPTOM_EMOJI[chip], items });
   }
 
   return rawColumns
@@ -321,6 +329,6 @@ function buildSymptomColumns(logs: BabyDailyLog[], t: BabyGrowthTranslations): S
       key: col.key,
       title: col.title,
       emoji: col.emoji,
-      dayGroups: groupByLocalDate(col.items, (i) => i.at),
+      dayGroups: groupByLocalDate(col.items, (i) => i.at, undefined, locale),
     }));
 }

@@ -41,14 +41,18 @@ import { BirthTransitionModal } from './BirthTransitionModal';
 import { TodayPhotoSlider } from './TodayPhotoSlider';
 import { BabyAlbumView } from './BabyAlbumView';
 import { BabyWidgetBackdrop, BabyWidgetStickers } from './BabyWidgetBackdrop';
+import { BabyGrowthLangProvider } from './BabyGrowthLangContext';
 import { AiGuideBriefingBanner } from './AiGuideBriefingBanner';
 import { getGuideBrief } from '../utils/parse-guide-brief';
 import { findCurrentOpenSleep, scheduledBedBefore } from '../utils/sleep-schedule';
 import { useBabyAiGuide } from '../hooks/useBabyAiGuide';
 import {
   type AiGuideCacheMap,
+  aiGuideResultForLang,
   isAiGuideStale,
+  mergeAiGuideLang,
   readAiGuideCache,
+  removeAiGuideLang,
   textsFromCache,
   writeAiGuideCache,
 } from '../utils/ai-guide-cache';
@@ -133,7 +137,7 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
   const [aiGuideCache, setAiGuideCache] = useState<AiGuideCacheMap>(() =>
     readAiGuideCache(currentGroupId),
   );
-  const aiTextByBabyId = useMemo(() => textsFromCache(aiGuideCache), [aiGuideCache]);
+  const aiTextByBabyId = useMemo(() => textsFromCache(aiGuideCache, lang), [aiGuideCache, lang]);
   const aiGuideCacheRef = useRef(aiGuideCache);
   aiGuideCacheRef.current = aiGuideCache;
   const weeklyAiAttemptRef = useRef<Record<string, true>>({});
@@ -288,23 +292,26 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
         // 생성 중 빈 문자열로 지우는 호출은 무시 — 이전 배너 유지
         if (text === '') return prev;
         if (text == null) {
+          const kept = removeAiGuideLang(prev[activeBabyId], lang);
           if (!(activeBabyId in prev)) return prev;
           const next = { ...prev };
-          delete next[activeBabyId];
+          if (kept) next[activeBabyId] = kept;
+          else delete next[activeBabyId];
           return next;
         }
         // 동일 문구여도 수동 생성 완료 시각은 갱신 (주간 자동 갱신 기준)
         const prevEntry = prev[activeBabyId];
-        if (prevEntry?.text === text && prevEntry.fetchedAt > Date.now() - 5_000) {
+        const current = aiGuideResultForLang(prevEntry, lang);
+        if (current?.text === text && current.fetchedAt > Date.now() - 5_000) {
           return prev;
         }
         return {
           ...prev,
-          [activeBabyId]: { text, fetchedAt: Date.now() },
+          [activeBabyId]: mergeAiGuideLang(prevEntry, lang, text, Date.now()),
         };
       });
     },
-    [activeBabyId],
+    [activeBabyId, lang],
   );
 
   useEffect(() => {
@@ -327,10 +334,11 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
   useEffect(() => {
     if (!profile || !currentGroupId || !hasApiKey) return;
     const babyId = profile.id;
-    const entry = aiGuideCacheRef.current[babyId];
+    const entry = aiGuideResultForLang(aiGuideCacheRef.current[babyId], lang);
     if (entry && !isAiGuideStale(entry.fetchedAt)) return;
-    if (weeklyAiAttemptRef.current[babyId]) return;
-    weeklyAiAttemptRef.current[babyId] = true;
+    const attemptKey = `${babyId}:${lang}`;
+    if (weeklyAiAttemptRef.current[attemptKey]) return;
+    weeklyAiAttemptRef.current[attemptKey] = true;
 
     const prenatal = isPrenatal(profile);
     let cancelled = false;
@@ -343,19 +351,20 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
           const text = await generateAiGuide('guide', profile, logsRef.current, null, {
             stream: false,
             lifePhase: prenatal ? 'prenatal' : 'postnatal',
+            lang,
           });
           if (cancelled) return;
           if (!text) {
-            delete weeklyAiAttemptRef.current[babyId];
+            delete weeklyAiAttemptRef.current[attemptKey];
             return;
           }
           setAiGuideCache((prev) => ({
             ...prev,
-            [babyId]: { text, fetchedAt: Date.now() },
+            [babyId]: mergeAiGuideLang(prev[babyId], lang, text, Date.now()),
           }));
         } catch {
           // 백그라운드 주간 가이드 — 실패해도 오버레이/크래시 없이 재시도만 허용
-          if (!cancelled) delete weeklyAiAttemptRef.current[babyId];
+          if (!cancelled) delete weeklyAiAttemptRef.current[attemptKey];
         }
       })();
     }, prenatal ? 400 : 900);
@@ -363,11 +372,11 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      if (!started) delete weeklyAiAttemptRef.current[babyId];
+      if (!started) delete weeklyAiAttemptRef.current[attemptKey];
     };
     // logs는 타이머 시점 클로저로만 사용 (의존성 추가 시 반복 호출 방지)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- weekly once per baby while stale
-  }, [profile?.id, currentGroupId, hasApiKey, generateAiGuide]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- weekly once per baby/lang while stale
+  }, [profile?.id, currentGroupId, hasApiKey, generateAiGuide, lang]);
 
   // 세로 스냅 페이지 높이 = 스크롤포트 실측 (화면 비율 유지 + 스크롤 가능)
   useEffect(() => {
@@ -553,7 +562,11 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
   ) : null;
 
   if (isMagnified && growthNavigator) {
-    return growthNavigator;
+    return (
+      <BabyGrowthLangProvider lang={lang}>
+        {growthNavigator}
+      </BabyGrowthLangProvider>
+    );
   }
 
   const snapPageStyle =
@@ -565,6 +578,7 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
 
   // 대시보드 위젯 뷰 — 가로: 아이 / 등록 슬롯, 세로 스냅: 카드→사진
   return (
+    <BabyGrowthLangProvider lang={lang}>
     <div
       className="relative h-full w-full overflow-hidden rounded-2xl bg-[#fff8f4] text-gray-800"
       style={{ touchAction: 'pan-y' }}
@@ -622,7 +636,7 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
               />
               {guideBrief ? <AiGuideBriefingBanner text={guideBrief} /> : null}
             </div>
-            <div className="relative z-[1] mt-1.5 min-h-0 flex-1">
+            <div className={`relative z-[1] mt-1.5 min-h-0 flex-1 ${isPrenatal(profile) ? 'overflow-y-auto overflow-x-hidden' : ''}`}>
               {isPrenatal(profile) ? (
                 <PrenatalStatusCards
                   weeksPregnant={
@@ -799,6 +813,7 @@ export const BabyGrowthSection = memo(function BabyGrowthSection({
         document.body,
       )}
     </div>
+    </BabyGrowthLangProvider>
   );
 });
 

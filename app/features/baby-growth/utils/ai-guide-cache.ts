@@ -4,12 +4,86 @@ const AI_GUIDE_CACHE_KEY = 'sfh_baby_ai_guide';
 
 export const AI_GUIDE_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type AiGuideCacheEntry = {
+export type AiGuideLangResult = {
   text: string;
   fetchedAt: number;
 };
 
+export type AiGuideCacheEntry = {
+  text: string;
+  fetchedAt: number;
+  lang?: string;
+  byLang?: Record<string, AiGuideLangResult>;
+};
+
 export type AiGuideCacheMap = Record<string, AiGuideCacheEntry>;
+
+function parseLangResults(raw: unknown): Record<string, AiGuideLangResult> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, AiGuideLangResult> = {};
+  for (const [lang, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue;
+    const text = (value as AiGuideLangResult).text;
+    if (typeof text !== 'string' || text.length === 0) continue;
+    const fetchedAt = Number((value as AiGuideLangResult).fetchedAt);
+    out[lang] = { text, fetchedAt: Number.isFinite(fetchedAt) ? fetchedAt : 0 };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function looksLikeKoreanText(text: string): boolean {
+  return (text.match(/[\uac00-\ud7af]/g)?.length ?? 0) >= 8;
+}
+
+/** 해당 언어로 저장된 결과. 언어 정보가 없는 예전 캐시는 한국어로만 재사용한다. */
+export function aiGuideResultForLang(
+  entry: AiGuideCacheEntry | undefined,
+  lang: string,
+): AiGuideLangResult | null {
+  if (!entry) return null;
+  const saved = entry.byLang?.[lang];
+  const hit = saved?.text
+    ? saved
+    : entry.lang === lang && entry.text
+      ? { text: entry.text, fetchedAt: entry.fetchedAt }
+      : !entry.lang && !entry.byLang && lang === 'ko' && entry.text
+        ? { text: entry.text, fetchedAt: entry.fetchedAt }
+        : null;
+  if (!hit) return null;
+  if (lang !== 'ko' && looksLikeKoreanText(hit.text)) return null;
+  return hit;
+}
+
+export function mergeAiGuideLang(
+  prev: AiGuideCacheEntry | undefined,
+  lang: string,
+  text: string,
+  fetchedAt: number,
+): AiGuideCacheEntry {
+  const byLang: Record<string, AiGuideLangResult> = { ...(prev?.byLang ?? {}) };
+  if (prev && !prev.byLang && prev.text) {
+    const prevLang = prev.lang ?? 'ko';
+    if (!byLang[prevLang]) byLang[prevLang] = { text: prev.text, fetchedAt: prev.fetchedAt };
+  }
+  byLang[lang] = { text, fetchedAt };
+  return { text, fetchedAt, lang, byLang };
+}
+
+export function removeAiGuideLang(
+  prev: AiGuideCacheEntry | undefined,
+  lang: string,
+): AiGuideCacheEntry | null {
+  if (!prev) return null;
+  const byLang: Record<string, AiGuideLangResult> = { ...(prev.byLang ?? {}) };
+  if (!prev.byLang && prev.text) {
+    byLang[prev.lang ?? 'ko'] = { text: prev.text, fetchedAt: prev.fetchedAt };
+  }
+  delete byLang[lang];
+  const remaining = Object.entries(byLang);
+  if (remaining.length === 0) return null;
+  const [keepLang, keep] = remaining[0]!;
+  return { text: keep.text, fetchedAt: keep.fetchedAt, lang: keepLang, byLang };
+}
 
 function storageKey(groupId: string): string {
   return `${AI_GUIDE_CACHE_KEY}:${groupId}`;
@@ -34,9 +108,13 @@ function parseMap(raw: string | null): AiGuideCacheMap {
         (v as AiGuideCacheEntry).text.length > 0
       ) {
         const fetchedAt = Number((v as AiGuideCacheEntry).fetchedAt);
+        const lang = typeof (v as AiGuideCacheEntry).lang === 'string' ? (v as AiGuideCacheEntry).lang : undefined;
+        const byLang = parseLangResults((v as AiGuideCacheEntry).byLang);
         out[k] = {
           text: (v as AiGuideCacheEntry).text,
           fetchedAt: Number.isFinite(fetchedAt) ? fetchedAt : 0,
+          ...(lang ? { lang } : {}),
+          ...(byLang ? { byLang } : {}),
         };
       }
     }
@@ -82,10 +160,11 @@ export function writeAiGuideCache(groupId: string | null, map: AiGuideCacheMap):
   }
 }
 
-export function textsFromCache(map: AiGuideCacheMap): Record<string, string> {
+export function textsFromCache(map: AiGuideCacheMap, lang: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [id, entry] of Object.entries(map)) {
-    if (entry.text) out[id] = entry.text;
+    const saved = aiGuideResultForLang(entry, lang);
+    if (saved?.text) out[id] = saved.text;
   }
   return out;
 }

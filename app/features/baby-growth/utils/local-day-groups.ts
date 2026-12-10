@@ -21,9 +21,9 @@ export function localDateKeyFromMs(ms: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export function formatLocalDateLabel(dateKey: string): string {
+export function formatLocalDateLabel(dateKey: string, locale = 'ko-KR'): string {
   const [y, m, day] = dateKey.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('ko-KR', {
+  return new Date(y, m - 1, day).toLocaleDateString(locale, {
     month: 'short',
     day: 'numeric',
   });
@@ -37,6 +37,7 @@ export function groupByLocalDate<T>(
   items: T[],
   getTime: (item: T) => number,
   sortWithinDay: (a: T, b: T) => number = (a, b) => getTime(a) - getTime(b),
+  locale = 'ko-KR',
 ): DayGroup<T>[] {
   const map = new Map<string, T[]>();
   for (const item of items) {
@@ -49,7 +50,7 @@ export function groupByLocalDate<T>(
     .sort((a, b) => b.localeCompare(a))
     .map((dateKey) => ({
       dateKey,
-      dateLabel: formatLocalDateLabel(dateKey),
+      dateLabel: formatLocalDateLabel(dateKey, locale),
       items: (map.get(dateKey) ?? []).slice().sort(sortWithinDay),
     }));
 }

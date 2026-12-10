@@ -3,7 +3,8 @@
  * 형식: 본문 … + 마지막 줄 `요약: …` (전각 콜론 ： 도 허용)
  */
 
-const BRIEF_PREFIX_RE = /^\s*요약\s*[:：]\s*(.*)$/u;
+const BRIEF_PREFIX_RE =
+  /^\s*(?:요약|summary|要約|摘要|resumen|résumé|resume|zusammenfassung|riepilogo|resumo)\s*[:：]\s*(.*)$/iu;
 
 const FALLBACK_MAX = 40;
 

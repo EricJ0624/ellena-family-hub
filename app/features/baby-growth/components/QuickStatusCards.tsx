@@ -2,10 +2,11 @@
 
 import React from 'react';
 import { formatTimeAgo } from '../utils/age-calculator';
-import { describeLastSleep } from '../utils/sleep-schedule';
+import { describeLastSleep, joinDurationUnit } from '../utils/sleep-schedule';
 import type { BabyDailyLog, BabyProfile, BabyRecentStatus, LogType } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
 import { Sticker } from './BabyWidgetBackdrop';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
 
 interface QuickStatusCardsProps {
   status: BabyRecentStatus;
@@ -84,6 +85,7 @@ export function QuickStatusCards({
   onWake,
   fillHeight = false,
 }: QuickStatusCardsProps) {
+  const { ui } = useBabyGrowthUi();
   const cards: CardConfig[] = [
     {
       key: 'feeding',
@@ -96,7 +98,9 @@ export function QuickStatusCards({
         const breast =
           (s.lastFeeding.breast_left_min ?? 0) + (s.lastFeeding.breast_right_min ?? 0);
         if (ml) return `${ago} · ${ml}ml`;
-        if (breast > 0) return `${ago} · ${breast}분`;
+        if (breast > 0) {
+          return `${ago} · ${joinDurationUnit(breast, ui.minutes_unit)}`;
+        }
         return ago;
       },
       getAvg: (s) => feedingAvgLine(s, t),
@@ -106,7 +110,10 @@ export function QuickStatusCards({
       label: t.last_sleep,
       emoji: '😴',
       getValue: () => {
-        const text = describeLastSleep(profile, logs, t);
+        const text = describeLastSleep(profile, logs, t, new Date(), {
+          hours_unit: ui.hours_unit,
+          minutes_unit: ui.minutes_unit,
+        });
         return text === t.no_record ? null : text;
       },
       getAvg: (s) =>

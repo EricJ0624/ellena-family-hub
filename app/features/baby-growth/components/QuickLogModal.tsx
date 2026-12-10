@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import type { LogType, BabyDailyLogDraft, FeedingType, DiaperType, ActivityType } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
 import { BABY_SYMPTOM_CHIPS } from '../utils/symptom-chips';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import { startHorizontalTabDrag, suppressClickAfterTabDrag } from '../utils/tab-drag-scroll';
 
 interface QuickLogModalProps {
   isOpen: boolean;
@@ -43,6 +45,7 @@ function BreastfeedingTimer({
   initialMin: number;
   onChange: (minutes: number) => void;
 }) {
+  const { ui } = useBabyGrowthUi();
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(initialMin * 60); // 초
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -81,7 +84,7 @@ function BreastfeedingTimer({
         onClick={() => setRunning((r) => !r)}
         className={`${color} text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-opacity ${running ? 'opacity-80' : ''}`}
       >
-        {running ? '⏸ 정지' : elapsed > 0 ? '▶ 재개' : '▶ 시작'}
+        {running ? `⏸ ${ui.timer_pause}` : elapsed > 0 ? `▶ ${ui.timer_resume}` : `▶ ${ui.timer_start}`}
       </button>
       {elapsed > 0 && !running && (
         <button
@@ -89,7 +92,7 @@ function BreastfeedingTimer({
           onClick={() => { setElapsed(0); setRunning(false); onChange(0); }}
           className="text-xs text-gray-400 hover:text-gray-600 px-2"
         >
-          초기화
+          {ui.timer_reset}
         </button>
       )}
     </div>
@@ -100,13 +103,13 @@ function BreastfeedingTimer({
 // 배변 색상 선택
 // ---------------------------------------------------------------------------
 const DIAPER_COLORS = [
-  { value: 'yellow', label: '노랑', bg: 'bg-yellow-400' },
-  { value: 'green',  label: '녹색', bg: 'bg-green-500' },
-  { value: 'brown',  label: '갈색', bg: 'bg-amber-700' },
-  { value: 'red',    label: '빨강', bg: 'bg-red-500' },
-  { value: 'white',  label: '흰색', bg: 'bg-gray-200' },
-  { value: 'black',  label: '검정', bg: 'bg-gray-900' },
-];
+  { value: 'yellow', bg: 'bg-yellow-400' },
+  { value: 'green',  bg: 'bg-green-500' },
+  { value: 'brown',  bg: 'bg-amber-700' },
+  { value: 'red',    bg: 'bg-red-500' },
+  { value: 'white',  bg: 'bg-gray-200' },
+  { value: 'black',  bg: 'bg-gray-900' },
+] as const;
 
 const DIAPER_CONSISTENCY = [
   'normal',
@@ -130,9 +133,12 @@ export function QuickLogModal({
   onSave,
   onClose,
 }: QuickLogModalProps) {
+  const { ui } = useBabyGrowthUi();
   const [activeTab, setActiveTab] = useState<TabKey>(defaultLogType);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
+  const tabScrollRef = useRef<HTMLDivElement>(null);
+  const tabDragMovedRef = useRef(false);
 
   // feeding
   const [feedingType, setFeedingType] = useState<FeedingType>('bottle');
@@ -285,6 +291,10 @@ export function QuickLogModal({
     <div
       className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/40"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onPointerCancel={(e) => e.stopPropagation()}
     >
       <div className="w-full sm:w-[420px] bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl pb-safe max-h-[90dvh] flex flex-col">
         {/* 헤더 */}
@@ -294,12 +304,17 @@ export function QuickLogModal({
         </div>
 
         {/* 탭 */}
-        <div className="flex gap-1 px-3 pt-3 overflow-x-auto scrollbar-none">
+        <div
+          ref={tabScrollRef}
+          className="flex w-full min-w-0 cursor-grab select-none gap-1 overflow-x-auto px-3 pt-3 scrollbar-none active:cursor-grabbing"
+          onPointerDown={(e) => startHorizontalTabDrag(e, tabScrollRef.current, tabDragMovedRef)}
+          onClickCapture={(e) => suppressClickAfterTabDrag(e, tabDragMovedRef)}
+        >
           {TABS.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`flex shrink-0 cursor-grab items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors active:cursor-grabbing ${
                 activeTab === tab.key
                   ? 'bg-pink-500 text-white'
                   : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
@@ -362,7 +377,7 @@ export function QuickLogModal({
                       type="text"
                       value={solidIngredients}
                       onChange={(e) => setSolidIngredients(e.target.value)}
-                      placeholder="ex) 단호박, 닭고기, 쌀"
+                      placeholder={ui.solid_placeholder}
                       className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-3 py-2"
                     />
                   </Field>
@@ -375,7 +390,7 @@ export function QuickLogModal({
                       className="rounded"
                     />
                     <label htmlFor="allergy-toggle" className="text-xs text-gray-500">
-                      {t.allergy_reaction} 체크
+                      {t.allergy_reaction} {ui.allergy_check}
                     </label>
                   </div>
                   {showAllergy && (
@@ -384,7 +399,7 @@ export function QuickLogModal({
                         type="text"
                         value={allergyReaction}
                         onChange={(e) => setAllergyReaction(e.target.value)}
-                        placeholder="ex) 두드러기, 발진, 구토"
+                        placeholder={ui.allergy_placeholder}
                         className="w-full text-sm rounded-lg border border-red-200 dark:border-red-800 dark:bg-gray-800 px-3 py-2"
                       />
                     </Field>
@@ -517,7 +532,7 @@ export function QuickLogModal({
                           }`}
                         >
                           <span className={`w-3 h-3 rounded-full ${c.bg} inline-block`} />
-                          {c.label}
+                          {ui.diaper_color[c.value]}
                         </button>
                       ))}
                     </div>
@@ -568,7 +583,7 @@ export function QuickLogModal({
                     type="text"
                     value={medName}
                     onChange={(e) => setMedName(e.target.value)}
-                    placeholder={t.medication_name}
+                    placeholder={ui.med_placeholder}
                     className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-3 py-2"
                   />
                   <NumberInput value={medDose} onChange={setMedDose} placeholder="ex) 80" />
@@ -591,7 +606,7 @@ export function QuickLogModal({
                           on ? 'bg-rose-500 text-white' : 'bg-gray-100 text-gray-600 dark:bg-gray-800'
                         }`}
                       >
-                        {chip}
+                        {ui.symptom[chip]}
                       </button>
                     );
                   })}
@@ -617,7 +632,7 @@ export function QuickLogModal({
                   type="text"
                   value={medName}
                   onChange={(e) => setMedName(e.target.value)}
-                  placeholder="ex) 타이레놀"
+                  placeholder={ui.med_placeholder}
                   className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-3 py-2"
                 />
               </Field>

@@ -110,13 +110,24 @@ function lastNightWindow(now: Date, bedTime: string, wakeTime: string): NightWin
   return { start, end: todayWake, inProgress: false };
 }
 
-function formatDurationMs(ms: number): string {
+export interface SleepDurationLabels {
+  hours_unit: string;
+  minutes_unit: string;
+}
+
+export function joinDurationUnit(n: number | string, unit: string): string {
+  return /[\uac00-\ud7af\u3040-\u30ff\u4e00-\u9fff]/.test(unit) ? `${n}${unit}` : `${n} ${unit}`;
+}
+
+function formatDurationMs(ms: number, units?: SleepDurationLabels): string {
+  const hoursUnit = units?.hours_unit ?? '시간';
+  const minutesUnit = units?.minutes_unit ?? '분';
   const totalMin = Math.max(1, Math.round(Math.max(0, ms) / 60_000));
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
-  if (h > 0 && m > 0) return `${h}시간 ${m}분`;
-  if (h > 0) return `${h}시간`;
-  return `${m}분`;
+  if (h > 0 && m > 0) return `${joinDurationUnit(h, hoursUnit)} ${joinDurationUnit(m, minutesUnit)}`;
+  if (h > 0) return joinDurationUnit(h, hoursUnit);
+  return joinDurationUnit(m, minutesUnit);
 }
 
 function withEstimate(text: string, estimated: boolean, label: string): string {
@@ -128,6 +139,7 @@ export function describeLastSleep(
   logs: BabyDailyLog[],
   t: SleepAgoLabels,
   now = new Date(),
+  units?: SleepDurationLabels,
 ): string {
   const bedTime = profile?.usual_bedtime ?? null;
   const wakeTime = profile?.usual_wake_time ?? null;
@@ -148,10 +160,10 @@ export function describeLastSleep(
     const start = new Date(open.logged_at);
     const scheduledEnd = wakeTime ? scheduledWakeAfter(start, wakeTime) : null;
     if (scheduledEnd && now.getTime() >= scheduledEnd.getTime()) {
-      const text = `${formatDurationMs(scheduledEnd.getTime() - start.getTime())} · ${formatTimeAgo(scheduledEnd.toISOString(), t)}`;
+      const text = `${formatDurationMs(scheduledEnd.getTime() - start.getTime(), units)} · ${formatTimeAgo(scheduledEnd.toISOString(), t)}`;
       return withEstimate(text, true, t.sleep_estimated);
     }
-    const sleeping = `${t.sleep_in_progress} · ${formatDurationMs(now.getTime() - start.getTime())}`;
+    const sleeping = `${t.sleep_in_progress} · ${formatDurationMs(now.getTime() - start.getTime(), units)}`;
     return open.sleep_start_recorded === false ? withEstimate(sleeping, true, t.sleep_estimated) : sleeping;
   }
 
@@ -160,19 +172,19 @@ export function describeLastSleep(
     const start = new Date(last.logged_at).getTime();
     const end = new Date(last.sleep_end_at).getTime();
     const estimated = last.sleep_start_recorded === false || last.sleep_end_recorded === false;
-    const text = `${formatDurationMs(end - start)} · ${formatTimeAgo(last.sleep_end_at, t)}`;
+    const text = `${formatDurationMs(end - start, units)} · ${formatTimeAgo(last.sleep_end_at, t)}`;
     return withEstimate(text, estimated, t.sleep_estimated);
   }
 
   if (window) {
     if (window.inProgress) {
       return withEstimate(
-        `${t.sleep_in_progress} · ${formatDurationMs(now.getTime() - window.start.getTime())}`,
+        `${t.sleep_in_progress} · ${formatDurationMs(now.getTime() - window.start.getTime(), units)}`,
         true,
         t.sleep_estimated,
       );
     }
-    const text = `${formatDurationMs(window.end.getTime() - window.start.getTime())} · ${formatTimeAgo(window.end.toISOString(), t)}`;
+    const text = `${formatDurationMs(window.end.getTime() - window.start.getTime(), units)} · ${formatTimeAgo(window.end.toISOString(), t)}`;
     return withEstimate(text, true, t.sleep_estimated);
   }
 

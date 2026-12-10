@@ -5,6 +5,8 @@ import type { PrenatalLog } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
 import { usePrenatalLogs } from '../hooks/usePrenatalLogs';
 import { formatClockTime, groupByLocalDate } from '../utils/local-day-groups';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import { localizeFetalSizeLabel } from '@/lib/translations/baby-growth-ui';
 
 interface PrenatalTimelineViewProps {
   babyId: string;
@@ -27,11 +29,11 @@ function typeLabel(log: PrenatalLog, t: BabyGrowthTranslations): string {
   }
 }
 
-function bodyText(log: PrenatalLog, t: BabyGrowthTranslations): string {
+function bodyText(log: PrenatalLog, t: BabyGrowthTranslations, lang: import('@/lib/language-fonts').LangCode): string {
   const bits: string[] = [];
   if (log.weight_kg != null) bits.push(`${log.weight_kg}kg`);
   if (log.systolic != null) bits.push(`${log.systolic}/${log.diastolic ?? '-'}`);
-  if (log.fetal_size_label) bits.push(log.fetal_size_label);
+  if (log.fetal_size_label) bits.push(localizeFetalSizeLabel(log.fetal_size_label, lang) ?? log.fetal_size_label);
   if (log.checkup_at) bits.push(log.checkup_at);
   if (log.hospital_name) bits.push(log.hospital_name);
   if (log.next_checkup_at) bits.push(`${t.prenatal_next_checkup} ${log.next_checkup_at}`);
@@ -50,6 +52,7 @@ function bodyText(log: PrenatalLog, t: BabyGrowthTranslations): string {
 export function PrenatalTimelineView({
   babyId, currentGroupId, userId, t,
 }: PrenatalTimelineViewProps) {
+  const { lang, locale } = useBabyGrowthUi();
   const { fetchLogs } = usePrenatalLogs({ babyId, currentGroupId, userId });
   const [logs, setLogs] = useState<PrenatalLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,8 +71,8 @@ export function PrenatalTimelineView({
   }, [fetchLogs]);
 
   const dayGroups = useMemo(
-    () => groupByLocalDate(logs, (log) => new Date(log.logged_at).getTime()),
-    [logs],
+    () => groupByLocalDate(logs, (log) => new Date(log.logged_at).getTime(), undefined, locale),
+    [logs, locale],
   );
 
   if (loading) {
@@ -110,7 +113,7 @@ export function PrenatalTimelineView({
                     </span>
                   </div>
                   <p className="mt-0.5 text-sm text-gray-700 dark:text-gray-200">
-                    {bodyText(log, t)}
+                    {bodyText(log, t, lang)}
                   </p>
                 </li>
               ))}

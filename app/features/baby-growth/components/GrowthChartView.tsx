@@ -19,6 +19,7 @@ import { calcAgeInMonths } from '../utils/age-calculator';
 import { asFiniteNumber, formatBirthTime } from '../utils/birth-snapshot';
 import { isPrenatal } from '../utils/prenatal';
 import { MILESTONE_DEFINITIONS } from './MilestoneChecklist';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
 
 type Metric = 'weight' | 'height';
 
@@ -370,6 +371,7 @@ function MilestoneChecklist({
   t: BabyGrowthTranslations;
   onToggle: (key: string, category: BabyMilestone['category'], achieved: boolean) => void;
 }) {
+  const { ui } = useBabyGrowthUi();
   const achievedKeys = new Set(milestones.filter((m) => m.achieved_at).map((m) => m.milestone_key));
 
   const relevant = MILESTONE_DEFINITIONS.filter(
@@ -394,8 +396,8 @@ function MilestoneChecklist({
           >
             <span className="text-lg">{achieved ? '⭐' : '○'}</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{def.label}</p>
-              <p className="text-xs text-gray-400">{def.typicalMonths[0]}~{def.typicalMonths[1]}개월</p>
+              <p className="text-sm font-medium truncate">{ui.milestone[def.key] ?? def.label}</p>
+              <p className="text-xs text-gray-400">{def.typicalMonths[0]}~{def.typicalMonths[1]}{ui.months_unit}</p>
             </div>
             <span className={`text-xs font-medium ${achieved ? 'text-yellow-500' : 'text-gray-400'}`}>
               {achieved ? t.milestone_achieved : t.milestone_not_yet}

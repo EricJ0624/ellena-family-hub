@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import type { BabyDailyLog } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
 
 interface DailyLogStatsProps {
   logs: BabyDailyLog[];
@@ -20,6 +21,9 @@ interface DayGroup {
 }
 
 export function DailyLogStats({ logs, t }: DailyLogStatsProps) {
+  const { ui } = useBabyGrowthUi();
+  const countLabel = (n: number, extra?: string) =>
+    `${ui.stats_count.replace('{n}', String(n))}${extra ?? ''}`;
   const days = useMemo(() => {
     const map = new Map<string, DayGroup>();
 
@@ -73,7 +77,7 @@ export function DailyLogStats({ logs, t }: DailyLogStatsProps) {
 
   return (
     <div className="flex flex-col gap-4 p-4 overflow-y-auto">
-      <h2 className="text-base font-bold">📊 최근 7일 통계</h2>
+      <h2 className="text-base font-bold">📊 {ui.stats_last_7_days}</h2>
 
       {days.map((day) => (
         <div key={day.date} className="p-3 rounded-xl bg-gray-50 dark:bg-gray-800 space-y-2">
@@ -84,7 +88,7 @@ export function DailyLogStats({ logs, t }: DailyLogStatsProps) {
               label={t.log_feeding}
               value={
                 day.feedingCount > 0
-                  ? `${day.feedingCount}회${day.feedingTotalMl > 0 ? ` · ${day.feedingTotalMl}ml` : ''}`
+                  ? countLabel(day.feedingCount, day.feedingTotalMl > 0 ? ` · ${day.feedingTotalMl}ml` : '')
                   : '-'
               }
             />
@@ -93,14 +97,14 @@ export function DailyLogStats({ logs, t }: DailyLogStatsProps) {
               label={t.log_sleep}
               value={
                 day.sleepCount > 0
-                  ? `${day.sleepCount}회${day.sleepTotalMin > 0 ? ` · ${Math.round(day.sleepTotalMin / 60)}h` : ''}`
+                  ? countLabel(day.sleepCount, day.sleepTotalMin > 0 ? ` · ${Math.round(day.sleepTotalMin / 60)}h` : '')
                   : '-'
               }
             />
             <StatItem
               emoji="🧷"
               label={t.log_diaper}
-              value={day.diaperCount > 0 ? `${day.diaperCount}회` : '-'}
+              value={day.diaperCount > 0 ? countLabel(day.diaperCount) : '-'}
             />
             <StatItem
               emoji="🌡️"

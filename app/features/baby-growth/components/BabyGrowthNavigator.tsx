@@ -19,6 +19,7 @@ import { DailyLogStats } from './DailyLogStats';
 import { CheckupView } from './CheckupView';
 import { ReminderBanner } from './ReminderBanner';
 import { PrenatalTimelineView } from './PrenatalTimelineView';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
 import { PrenatalStatusCards } from './PrenatalStatusCards';
 import { PrenatalQuickLogModal } from './PrenatalQuickLogModal';
 import { useBabyGrowthRecords } from '../hooks/useBabyGrowthRecords';
@@ -28,21 +29,21 @@ import { displayBabyName, gestationalProgress, isPrenatal } from '../utils/prena
 
 type TabKey = 'home' | 'growth' | 'health' | 'album' | 'vaccine' | 'ai' | 'timeline';
 
-const POSTNATAL_TABS: { key: TabKey; emoji: string; labelKey: keyof BabyGrowthTranslations | null; labelFallback: string }[] = [
-  { key: 'home',    emoji: '🏠', labelKey: null, labelFallback: '홈' },
-  { key: 'growth',  emoji: '📈', labelKey: null, labelFallback: '성장' },
-  { key: 'health',  emoji: '🏥', labelKey: null, labelFallback: '건강' },
-  { key: 'album',   emoji: '📷', labelKey: null, labelFallback: '앨범' },
-  { key: 'vaccine', emoji: '💉', labelKey: 'nav_vaccine', labelFallback: '예방접종' },
-  { key: 'timeline', emoji: '📔', labelKey: 'nav_prenatal_timeline', labelFallback: '임신기록' },
-  { key: 'ai',      emoji: '🤖', labelKey: null, labelFallback: 'AI' },
+const POSTNATAL_TABS: { key: TabKey; emoji: string; labelKey: keyof BabyGrowthTranslations | null; uiKey?: 'nav_home' | 'nav_growth' | 'nav_health' | 'nav_album' | 'nav_ai' }[] = [
+  { key: 'home',    emoji: '🏠', labelKey: null, uiKey: 'nav_home' },
+  { key: 'growth',  emoji: '📈', labelKey: null, uiKey: 'nav_growth' },
+  { key: 'health',  emoji: '🏥', labelKey: null, uiKey: 'nav_health' },
+  { key: 'album',   emoji: '📷', labelKey: null, uiKey: 'nav_album' },
+  { key: 'vaccine', emoji: '💉', labelKey: 'nav_vaccine' },
+  { key: 'timeline', emoji: '📔', labelKey: 'nav_prenatal_timeline' },
+  { key: 'ai',      emoji: '🤖', labelKey: null, uiKey: 'nav_ai' },
 ];
 
 const PRENATAL_TABS: typeof POSTNATAL_TABS = [
-  { key: 'home', emoji: '🏠', labelKey: null, labelFallback: '홈' },
-  { key: 'timeline', emoji: '📔', labelKey: 'nav_prenatal_timeline', labelFallback: '임신기록' },
-  { key: 'album', emoji: '📷', labelKey: 'prenatal_album_title', labelFallback: '태아사진' },
-  { key: 'ai', emoji: '🤖', labelKey: null, labelFallback: 'AI' },
+  { key: 'home', emoji: '🏠', labelKey: null, uiKey: 'nav_home' },
+  { key: 'timeline', emoji: '📔', labelKey: 'nav_prenatal_timeline' },
+  { key: 'album', emoji: '📷', labelKey: 'prenatal_album_title' },
+  { key: 'ai', emoji: '🤖', labelKey: null, uiKey: 'nav_ai' },
 ];
 
 const REMINDER_TAB_MAP: Record<string, TabKey> = {
@@ -72,6 +73,7 @@ export function BabyGrowthNavigator({
   aiText,
   onAiTextChange,
 }: BabyGrowthNavigatorProps) {
+  const { ui, lang } = useBabyGrowthUi();
   const prenatal = isPrenatal(profile);
   const tabs = prenatal ? PRENATAL_TABS : POSTNATAL_TABS;
   const [activeTab, setActiveTab] = useState<TabKey>('home');
@@ -160,7 +162,7 @@ export function BabyGrowthNavigator({
             }`}
           >
             <span className="text-base">{tab.emoji}</span>
-            {tab.labelKey ? (t[tab.labelKey] as string) : tab.labelFallback}
+            {tab.labelKey ? (t[tab.labelKey] as string) : tab.uiKey ? ui[tab.uiKey] : ''}
           </button>
         ))}
       </nav>
@@ -188,7 +190,7 @@ export function BabyGrowthNavigator({
                     <p className="mt-0.5 text-xs text-gray-400">{t.due_date_missing}</p>
                   )}
                 </div>
-                <div className="min-h-[16rem] flex-1">
+                <div className="min-h-[max(16rem,min-content)] w-full flex-1">
                   <PrenatalStatusCards
                     weeksPregnant={weeksPregnant}
                     logs={prenatalLogs}
@@ -268,7 +270,7 @@ export function BabyGrowthNavigator({
         {activeTab === 'ai' && (
           <div className="h-full min-h-0">
             <AiGuidePanel
-              key={profile.id}
+              key={`${profile.id}:${lang}`}
               profile={profile}
               userId={userId}
               recentLogs={logs}

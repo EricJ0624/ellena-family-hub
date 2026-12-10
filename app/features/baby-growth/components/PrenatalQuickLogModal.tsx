@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PrenatalLogDraft, PrenatalLogType } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
 import { asFiniteNumber } from '../utils/birth-snapshot';
 import { fetalSizeLabelForWeek } from '../utils/fetal-size';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import { localizeFetalSizeForWeek } from '@/lib/translations/baby-growth-ui';
+import { startHorizontalTabDrag, suppressClickAfterTabDrag } from '../utils/tab-drag-scroll';
 
 interface PrenatalQuickLogModalProps {
   isOpen: boolean;
@@ -28,6 +31,7 @@ export function PrenatalQuickLogModal({
   onSave,
   onClose,
 }: PrenatalQuickLogModalProps) {
+  const { lang, ui } = useBabyGrowthUi();
   const [logType, setLogType] = useState<PrenatalLogType>(defaultType);
   const [weight, setWeight] = useState('');
   const [systolic, setSystolic] = useState('');
@@ -45,6 +49,8 @@ export function PrenatalQuickLogModal({
   const [labResult, setLabResult] = useState('');
   const [medicationName, setMedicationName] = useState('');
   const [saving, setSaving] = useState(false);
+  const tabScrollRef = useRef<HTMLDivElement>(null);
+  const tabDragMovedRef = useRef(false);
 
   if (!isOpen) return null;
 
@@ -168,19 +174,28 @@ export function PrenatalQuickLogModal({
     <div
       className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/40 sm:items-center"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onPointerCancel={(e) => e.stopPropagation()}
     >
       <div className="flex max-h-[90dvh] w-full flex-col rounded-t-2xl bg-white pb-safe shadow-2xl dark:bg-gray-900 sm:w-[420px] sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-gray-100 px-5 pb-2 pt-4 dark:border-gray-800">
           <h2 className="text-base font-bold">{t.record_now}</h2>
           <button type="button" onClick={onClose} className="text-xl text-gray-400">×</button>
         </div>
-        <div className="flex gap-1 overflow-x-auto px-3 pt-3">
+        <div
+          ref={tabScrollRef}
+          className="flex w-full min-w-0 cursor-grab select-none gap-1 overflow-x-auto px-3 pt-3 active:cursor-grabbing"
+          onPointerDown={(e) => startHorizontalTabDrag(e, tabScrollRef.current, tabDragMovedRef)}
+          onClickCapture={(e) => suppressClickAfterTabDrag(e, tabDragMovedRef)}
+        >
           {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => setLogType(tab.key)}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium ${
+              className={`shrink-0 cursor-grab whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium active:cursor-grabbing ${
                 logType === tab.key ? 'bg-pink-500 text-white' : 'bg-gray-100 text-gray-600'
               }`}
             >
@@ -212,7 +227,7 @@ export function PrenatalQuickLogModal({
             <p className="text-sm text-gray-600">
               {t.prenatal_fetal_size_value
                 .replace('{weeks}', String(weeksPregnant))
-                .replace('{size}', fetalSizeLabelForWeek(weeksPregnant))}
+                .replace('{size}', localizeFetalSizeForWeek(weeksPregnant, lang))}
             </p>
           )}
           {logType === 'checkup_note' && (
@@ -276,7 +291,7 @@ export function PrenatalQuickLogModal({
             <>
               <label className="block text-xs text-gray-500">{t.prenatal_log_symptom}</label>
               <input type="text" value={symptoms} onChange={(e) => setSymptoms(e.target.value)}
-                placeholder="ex) 입덧, 부종"
+                placeholder={ui.prenatal_symptom_placeholder}
                 className={inputClass} />
             </>
           )}

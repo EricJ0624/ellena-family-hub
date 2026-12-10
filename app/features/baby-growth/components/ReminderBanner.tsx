@@ -3,6 +3,8 @@
 import React from 'react';
 import type { BabyReminder } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import type { BabyGrowthUi } from '@/lib/translations/baby-growth-ui';
 
 interface ReminderBannerProps {
   reminders: BabyReminder[];
@@ -18,6 +20,7 @@ const REMINDER_EMOJI: Record<string, string> = {
 };
 
 export function ReminderBanner({ reminders, t, onDismiss, onNavigate }: ReminderBannerProps) {
+  const { ui } = useBabyGrowthUi();
   if (reminders.length === 0) return null;
 
   const next = reminders[0];
@@ -43,7 +46,7 @@ export function ReminderBanner({ reminders, t, onDismiss, onNavigate }: Reminder
     ? 'text-orange-600 dark:text-orange-400'
     : 'text-blue-600 dark:text-blue-400';
 
-  const reminderText = getReminderText(next, t);
+  const reminderText = getReminderText(next, t, ui);
 
   return (
     <div className={`flex items-center gap-3 px-4 py-2.5 rounded-xl border ${bgColor} mb-3`}>
@@ -57,13 +60,13 @@ export function ReminderBanner({ reminders, t, onDismiss, onNavigate }: Reminder
           onClick={() => onNavigate(next.reminder_type)}
           className={`text-xs font-semibold ${textColor} hover:underline whitespace-nowrap`}
         >
-          바로가기
+          {ui.reminder_go}
         </button>
       )}
       <button
         onClick={() => onDismiss(next.id)}
         className="text-gray-300 hover:text-gray-500 text-lg leading-none ml-1"
-        aria-label="알림 닫기"
+        aria-label={ui.reminder_dismiss}
       >
         ×
       </button>
@@ -71,7 +74,7 @@ export function ReminderBanner({ reminders, t, onDismiss, onNavigate }: Reminder
   );
 }
 
-function getReminderText(reminder: BabyReminder, t: BabyGrowthTranslations): string {
+function getReminderText(reminder: BabyReminder, t: BabyGrowthTranslations, ui: BabyGrowthUi): string {
   switch (reminder.reminder_type) {
     case 'growth_record':
       return t.reminder_growth_due;
@@ -81,9 +84,9 @@ function getReminderText(reminder: BabyReminder, t: BabyGrowthTranslations): str
     }
     case 'vaccination': {
       const vaccine = reminder.reference_key ? ` (${reminder.reference_key})` : '';
-      return `예방접종 예정${vaccine}`;
+      return `${ui.reminder_vaccine_due}${vaccine}`;
     }
     default:
-      return '알림';
+      return ui.reminder_generic;
   }
 }

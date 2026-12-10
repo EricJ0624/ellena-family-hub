@@ -25,6 +25,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { supabase } from '@/lib/supabase';
 import { waitForSupabaseSession } from '@/lib/supabase-session-ready';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
 import type {
   BabyPhoto,
   BabyPrintAlbum,
@@ -846,6 +847,7 @@ export function BabyPrintAlbumEditor({
   defaultTitle: string;
   t: BabyGrowthTranslations;
 }) {
+  const { ui, locale } = useBabyGrowthUi();
   const [title, setTitle] = useState(defaultTitle);
   const [bg, setBg] = useState<PrintBgKey>('cream');
   const [bgTab, setBgTab] = useState<PrintBgGroup>('premium');
@@ -1412,7 +1414,7 @@ export function BabyPrintAlbumEditor({
                         {album.title || defaultTitle}
                       </span>
                       <span className="block text-[10px] text-slate-400">
-                        {new Date(album.updated_at).toLocaleString()}
+                        {new Date(album.updated_at).toLocaleString(locale)}
                         {activeAlbumId === album.id ? ' · ✓' : ''}
                       </span>
                     </button>
@@ -1596,16 +1598,16 @@ export function BabyPrintAlbumEditor({
                       type="button"
                       title={
                         frame === 'heart'
-                          ? '각진 하트'
+                          ? ui.frame_heart
                           : frame === 'heart_soft'
-                            ? '부드러운 하트'
+                            ? ui.frame_heart_soft
                             : frame
                       }
                       aria-label={
                         frame === 'heart'
-                          ? '각진 하트'
+                          ? ui.frame_heart
                           : frame === 'heart_soft'
-                            ? '부드러운 하트'
+                            ? ui.frame_heart_soft
                             : frame
                       }
                       onClick={() => patchEdit(active.id, { frame })}

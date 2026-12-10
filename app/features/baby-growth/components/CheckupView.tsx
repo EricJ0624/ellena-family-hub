@@ -5,17 +5,17 @@ import { createPortal } from 'react-dom';
 import type { BabyCheckup, BabyCheckupDraft, CheckupType } from '../types';
 import { useBabyGrowthRecords } from '../hooks/useBabyGrowthRecords';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
+import type { BabyGrowthUi } from '@/lib/translations/baby-growth-ui';
 
 const CHECKUP_TYPES: CheckupType[] = [
   '1m', '2m', '4m', '6m', '9m', '12m', '15m', '18m', '24m', '36m', '48m', '54m', '60m', '66m', '72m',
 ];
 
-const CHECKUP_LABEL: Record<CheckupType, string> = {
-  '1m': '1개월', '2m': '2개월', '4m': '4개월', '6m': '6개월',
-  '9m': '9개월', '12m': '12개월', '15m': '15개월', '18m': '18개월',
-  '24m': '24개월', '36m': '36개월', '48m': '48개월', '54m': '54개월',
-  '60m': '60개월', '66m': '66개월', '72m': '72개월',
-};
+function checkupTypeLabel(type: CheckupType, ui: BabyGrowthUi): string {
+  const n = type.replace('m', '');
+  return ui.checkup_months.replace('{n}', n);
+}
 
 interface CheckupViewProps {
   babyId: string;
@@ -33,6 +33,7 @@ export function CheckupView({
   t,
   onCheckupsChange,
 }: CheckupViewProps) {
+  const { ui } = useBabyGrowthUi();
   const { fetchCheckups, addCheckup, updateCheckup, deleteCheckup } = useBabyGrowthRecords({
     babyId,
     currentGroupId,
@@ -84,7 +85,7 @@ export function CheckupView({
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('검진 기록을 삭제하시겠습니까?')) return;
+    if (!confirm(ui.checkup_delete_confirm)) return;
     await deleteCheckup(id);
     setCheckups((prev) => {
       const next = prev.filter((c) => c.id !== id);
@@ -105,14 +106,14 @@ export function CheckupView({
           onClick={() => { setEditTarget(null); setAddOpen(true); }}
           className="bg-teal-500 hover:bg-teal-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
         >
-          + {t.checkup_title} 추가
+          + {t.checkup_title} {ui.checkup_add}
         </button>
       </div>
 
       {checkups.length === 0 ? (
         <div className="text-center py-12 text-gray-400 text-sm">
-          <p>아직 검진 기록이 없습니다.</p>
-          <p className="text-xs mt-1">검진 후 기록을 추가해 보세요.</p>
+          <p>{ui.checkup_empty}</p>
+          <p className="text-xs mt-1">{ui.checkup_empty_hint}</p>
         </div>
       ) : (
         <div className="relative">
@@ -161,6 +162,7 @@ function CheckupCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { ui, locale } = useBabyGrowthUi();
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -172,28 +174,28 @@ function CheckupCard({
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="inline-block bg-teal-500 text-white text-xs font-bold px-2 py-0.5 rounded-full mr-2">
-              {CHECKUP_LABEL[c.checkup_type] ?? c.checkup_type}
+              {checkupTypeLabel(c.checkup_type, ui)}
             </span>
             <span className="text-xs text-gray-500">
-              {new Date(c.checkup_date).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}
+              {new Date(c.checkup_date).toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
           </div>
           <div className="flex gap-1">
-            <button onClick={onEdit} className="text-xs text-gray-400 hover:text-teal-600 px-1">편집</button>
-            <button onClick={onDelete} className="text-xs text-gray-400 hover:text-red-500 px-1">삭제</button>
+            <button onClick={onEdit} className="text-xs text-gray-400 hover:text-teal-600 px-1">{ui.checkup_edit}</button>
+            <button onClick={onDelete} className="text-xs text-gray-400 hover:text-red-500 px-1">{t.delete}</button>
           </div>
         </div>
 
         {/* 측정값 */}
         <div className="flex gap-3 mt-2 flex-wrap">
           {c.weight_kg != null && (
-            <Metric label={t.weight_kg ?? '체중'} value={`${c.weight_kg}kg`} />
+            <Metric label={t.weight_kg} value={`${c.weight_kg}kg`} />
           )}
           {c.height_cm != null && (
-            <Metric label={t.height_cm ?? '키'} value={`${c.height_cm}cm`} />
+            <Metric label={t.height_cm} value={`${c.height_cm}cm`} />
           )}
           {c.head_cm != null && (
-            <Metric label={t.head_cm ?? '머리둘레'} value={`${c.head_cm}cm`} />
+            <Metric label={t.head_cm} value={`${c.head_cm}cm`} />
           )}
           {c.vision_ok != null && (
             <Metric label={t.checkup_vision} value={c.vision_ok ? '✅' : '⚠️'} />
@@ -209,13 +211,13 @@ function CheckupCard({
             onClick={() => setExpanded(!expanded)}
             className="text-xs text-teal-500 mt-2"
           >
-            {expanded ? '▲ 접기' : '▼ 메모 보기'}
+            {expanded ? `▲ ${ui.collapse}` : `▼ ${ui.show_notes}`}
           </button>
         )}
         {expanded && (
           <div className="mt-2 space-y-1">
-            {c.dev_notes && <p className="text-xs text-gray-600 dark:text-gray-400">발달: {c.dev_notes}</p>}
-            {c.doctor_notes && <p className="text-xs text-gray-600 dark:text-gray-400">의사 소견: {c.doctor_notes}</p>}
+            {c.dev_notes && <p className="text-xs text-gray-600 dark:text-gray-400">{ui.checkup_dev_prefix}: {c.dev_notes}</p>}
+            {c.doctor_notes && <p className="text-xs text-gray-600 dark:text-gray-400">{ui.checkup_doctor_prefix}: {c.doctor_notes}</p>}
           </div>
         )}
       </div>
@@ -245,6 +247,7 @@ interface AddCheckupModalProps {
 }
 
 function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }: AddCheckupModalProps) {
+  const { ui } = useBabyGrowthUi();
   const [checkupType, setCheckupType] = useState<CheckupType>(initial?.checkup_type ?? '1m');
   const [checkupDate, setCheckupDate] = useState(initial?.checkup_date ?? new Date().toISOString().slice(0, 10));
   const [weightKg, setWeightKg] = useState(initial?.weight_kg?.toString() ?? '');
@@ -285,7 +288,7 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
     >
       <div className="w-full sm:w-[400px] bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl pb-safe max-h-[90dvh] flex flex-col">
         <div className="flex items-center justify-between px-5 pt-4 pb-2 border-b border-gray-100 dark:border-gray-800">
-          <h2 className="text-base font-bold">{initial ? '검진 기록 편집' : '검진 기록 추가'}</h2>
+          <h2 className="text-base font-bold">{initial ? ui.checkup_edit_title : ui.checkup_add_title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">×</button>
         </div>
 
@@ -298,7 +301,7 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
               className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-3 py-2"
             >
               {CHECKUP_TYPES.map((v) => (
-                <option key={v} value={v}>{CHECKUP_LABEL[v]}</option>
+                <option key={v} value={v}>{checkupTypeLabel(v, ui)}</option>
               ))}
             </select>
           </FormField>
@@ -315,17 +318,17 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
 
           {/* 측정값 */}
           <div className="grid grid-cols-3 gap-2">
-            <FormField label={`${t.weight_kg ?? '체중'} (kg)`}>
+            <FormField label={`${t.weight_kg} (kg)`}>
               <input type="number" step="0.01" value={weightKg} onChange={(e) => setWeightKg(e.target.value)}
                 placeholder="ex) 7.2"
                 className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-2 py-2" />
             </FormField>
-            <FormField label={`${t.height_cm ?? '키'} (cm)`}>
+            <FormField label={`${t.height_cm} (cm)`}>
               <input type="number" step="0.1" value={heightCm} onChange={(e) => setHeightCm(e.target.value)}
                 placeholder="ex) 65.5"
                 className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-2 py-2" />
             </FormField>
-            <FormField label={`${t.head_cm ?? '머리둘레'} (cm)`}>
+            <FormField label={`${t.head_cm} (cm)`}>
               <input type="number" step="0.1" value={headCm} onChange={(e) => setHeadCm(e.target.value)}
                 placeholder="ex) 42.0"
                 className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-2 py-2" />
@@ -342,7 +345,7 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
                     className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                       visionOk === v ? (v ? 'bg-green-500 text-white' : 'bg-red-500 text-white') : 'bg-gray-100 dark:bg-gray-800 text-gray-600'
                     }`}>
-                    {v ? '정상' : '이상'}
+                    {v ? ui.checkup_normal : ui.checkup_abnormal}
                   </button>
                 ))}
               </div>
@@ -355,7 +358,7 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
                     className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                       hearingOk === v ? (v ? 'bg-green-500 text-white' : 'bg-red-500 text-white') : 'bg-gray-100 dark:bg-gray-800 text-gray-600'
                     }`}>
-                    {v ? '정상' : '이상'}
+                    {v ? ui.checkup_normal : ui.checkup_abnormal}
                   </button>
                 ))}
               </div>
@@ -363,13 +366,13 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
           </div>
 
           {/* 발달 메모 */}
-          <FormField label="발달 사항">
+          <FormField label={ui.checkup_dev_notes}>
             <textarea value={devNotes} onChange={(e) => setDevNotes(e.target.value)} rows={2}
               className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-3 py-2 resize-none" />
           </FormField>
 
           {/* 의사 소견 */}
-          <FormField label="의사 소견">
+          <FormField label={ui.checkup_doctor_notes}>
             <textarea value={doctorNotes} onChange={(e) => setDoctorNotes(e.target.value)} rows={2}
               className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 dark:bg-gray-800 px-3 py-2 resize-none" />
           </FormField>
@@ -381,7 +384,7 @@ function AddCheckupModal({ initial, babyId, currentGroupId, t, onSave, onClose }
             disabled={saving || !checkupDate}
             className="w-full bg-teal-500 hover:bg-teal-600 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition-colors"
           >
-            {saving ? '저장 중...' : '저장'}
+            {saving ? ui.checkup_saving : t.save}
           </button>
         </div>
       </div>

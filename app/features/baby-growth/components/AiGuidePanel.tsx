@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useBabyAiGuide, type AiMode } from '../hooks/useBabyAiGuide';
 import type { BabyProfile, BabyDailyLog, BabyGrowthRecord } from '../types';
 import type { BabyGrowthTranslations } from '@/lib/translations/baby-growth';
 import { parseGuideResponse } from '../utils/parse-guide-brief';
+import { useBabyGrowthUi } from './BabyGrowthLangContext';
 
 interface AiGuidePanelProps {
   profile: BabyProfile;
@@ -35,6 +36,7 @@ export function AiGuidePanel({
   onTextChange,
   lifePhase = 'postnatal',
 }: AiGuidePanelProps) {
+  const { ui, lang } = useBabyGrowthUi();
   const {
     hasApiKey,
     generate,
@@ -50,6 +52,12 @@ export function AiGuidePanel({
   const didSeedRef = useRef(false);
   /** seedResult로 채운 result는 부모 배너/fetchedAt을 건드리지 않음 */
   const skipParentNotifyRef = useRef(false);
+  const langRef = useRef(lang);
+  useLayoutEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+  const generatedLangRef = useRef(lang);
+  const pendingLangSeedRef = useRef(false);
 
   // 탭 재진입 시 저장된 guide 전문을 패널에 1회 복원
   useEffect(() => {
@@ -59,21 +67,35 @@ export function AiGuidePanel({
       skipParentNotifyRef.current = true;
       seedResult(externalText);
       setActiveMode('guide');
+    } else {
+      pendingLangSeedRef.current = true;
     }
   }, [externalText, seedResult]);
+
+  // 패널이 열린 뒤 현재 언어 결과가 도착하면 비어 있는 guide에 넣는다
+  useEffect(() => {
+    if (!pendingLangSeedRef.current || generating || !externalText) return;
+    pendingLangSeedRef.current = false;
+    skipParentNotifyRef.current = true;
+    seedResult(externalText);
+  }, [externalText, generating, seedResult]);
 
   // guide 생성 완료 후에만 부모(홈 배너)에 반영 — 시드/스트리밍 중 제외
   useEffect(() => {
     if (!onTextChange || activeMode !== 'guide' || generating) return;
     if (!result) return;
+    if (generatedLangRef.current !== lang) return;
     if (skipParentNotifyRef.current) {
       skipParentNotifyRef.current = false;
       return;
     }
     onTextChange(result);
-  }, [result, generating, onTextChange, activeMode]);
+  }, [result, generating, onTextChange, activeMode, lang]);
 
   const handleGenerate = async (mode: AiMode) => {
+    const startedLang = lang;
+    pendingLangSeedRef.current = false;
+    generatedLangRef.current = startedLang;
     setActiveMode(mode);
     clearResult();
     // guide 재생성 시작 때 홈 배너를 비우지 않음 — 완료 시 result effect 가 교체
@@ -81,7 +103,9 @@ export function AiGuidePanel({
       qaQuestion: mode === 'qa' ? qaQuestion : undefined,
       stream: true,
       lifePhase,
+      lang: startedLang,
     });
+    if (langRef.current !== startedLang) clearResult();
   };
 
   const handleDelete = () => {
@@ -110,7 +134,7 @@ export function AiGuidePanel({
             onClick={openAccountSettings}
             className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
           >
-            ⚙️ 키 관리
+            ⚙️ {ui.ai_key_manage}
           </button>
         )}
       </div>
@@ -119,21 +143,20 @@ export function AiGuidePanel({
         <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-purple-100 bg-purple-50 p-4 text-center dark:border-purple-800 dark:bg-purple-900/20">
           <div className="text-3xl">🤖</div>
           <p className="text-sm font-medium text-purple-700 dark:text-purple-300">
-            AI 육아 가이드를 사용하려면 API 키가 필요합니다
+            {ui.ai_need_key_title}
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            GPT·Claude·Gemini 또는 OpenAI 호환(기타) 키를 등록하면<br />
-            맞춤 육아 가이드, 일기 초안, 일과 예측을 받을 수 있습니다.
+            {ui.ai_need_key_body}
           </p>
           <p className="text-[11px] text-gray-400">
-            🔒 키는 이 기기의 localStorage에만 저장되며 서버로 전송되지 않습니다.
+            🔒 {ui.ai_need_key_privacy}
           </p>
           <button
             type="button"
             onClick={openAccountSettings}
             className="rounded-xl bg-purple-500 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-purple-600"
           >
-            🔑 계정 설정에서 API 키 등록하기
+            🔑 {ui.ai_register_key}
           </button>
         </div>
       )}
@@ -180,7 +203,7 @@ export function AiGuidePanel({
               disabled={generating || !qaQuestion.trim()}
               className="rounded-xl bg-teal-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-600 disabled:opacity-60"
             >
-              {generating && activeMode === 'qa' ? '...' : '질문'}
+              {generating && activeMode === 'qa' ? '...' : ui.ai_ask}
             </button>
           </div>
         </div>
