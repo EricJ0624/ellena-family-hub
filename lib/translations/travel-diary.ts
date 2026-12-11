@@ -20,6 +20,7 @@ export type TravelDiaryTranslations = {
   saved: string;
   edit: string;
   cancel: string;
+  share_send: string;
   save_failed: string;
   save_disabled_uploading: string;
   save_disabled_photo_focus: string;
@@ -101,6 +102,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: '저장됨',
     edit: '편집',
     cancel: '취소',
+    share_send: '보내기',
     save_failed: '저장에 실패했습니다.',
     save_disabled_uploading: '사진을 올리는 중에는 저장할 수 없습니다.',
     save_disabled_photo_focus: '사진 위치를 맞춘 뒤 저장할 수 있습니다.',
@@ -181,6 +183,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: 'Saved',
     edit: 'Edit',
     cancel: 'Cancel',
+    share_send: 'Send',
     save_failed: 'Save failed.',
     save_disabled_uploading: 'Saving is unavailable while photos are uploading.',
     save_disabled_photo_focus: 'Adjust the photo position, then you can save.',
@@ -261,6 +264,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: '保存しました',
     edit: '編集',
     cancel: 'キャンセル',
+    share_send: '送信',
     save_failed: '保存に失敗しました。',
     save_disabled_uploading: '写真のアップロード中は保存できません。',
     save_disabled_photo_focus: '写真の位置を合わせてから保存できます。',
@@ -340,6 +344,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: '已保存',
     edit: '编辑',
     cancel: '取消',
+    share_send: '发送',
     save_failed: '保存失败。',
     save_disabled_uploading: '照片上传时无法保存。',
     save_disabled_photo_focus: '调整照片位置后即可保存。',
@@ -419,6 +424,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: '已儲存',
     edit: '編輯',
     cancel: '取消',
+    share_send: '傳送',
     save_failed: '儲存失敗。',
     save_disabled_uploading: '照片上傳時無法儲存。',
     save_disabled_photo_focus: '調整照片位置後即可儲存。',
@@ -498,6 +504,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: 'Guardado',
     edit: 'Editar',
     cancel: 'Cancelar',
+    share_send: 'Enviar',
     save_failed: 'Error al guardar.',
     save_disabled_uploading: 'No se puede guardar mientras se suben las fotos.',
     save_disabled_photo_focus: 'Ajusta la posición de la foto y luego podrás guardar.',
@@ -578,6 +585,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: 'Enregistré',
     edit: 'Modifier',
     cancel: 'Annuler',
+    share_send: 'Envoyer',
     save_failed: 'L\'enregistrement a échoué.',
     save_disabled_uploading: 'Enregistrement indisponible pendant l’envoi des photos.',
     save_disabled_photo_focus: 'Ajustez la position de la photo, puis vous pourrez enregistrer.',
@@ -658,6 +666,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: 'Gespeichert',
     edit: 'Bearbeiten',
     cancel: 'Abbrechen',
+    share_send: 'Senden',
     save_failed: 'Speichern fehlgeschlagen.',
     save_disabled_uploading: 'Speichern ist während des Foto-Uploads nicht möglich.',
     save_disabled_photo_focus: 'Passen Sie die Fotoposition an, danach können Sie speichern.',
@@ -738,6 +747,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: 'Salvato',
     edit: 'Modifica',
     cancel: 'Annulla',
+    share_send: 'Invia',
     save_failed: 'Salvataggio non riuscito.',
     save_disabled_uploading: 'Non è possibile salvare mentre le foto vengono caricate.',
     save_disabled_photo_focus: 'Sistema la posizione della foto, poi potrai salvare.',
@@ -818,6 +828,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     saved: 'Salvo',
     edit: 'Editar',
     cancel: 'Cancelar',
+    share_send: 'Enviar',
     save_failed: 'Falha ao salvar.',
     save_disabled_uploading: 'Não é possível salvar enquanto as fotos são enviadas.',
     save_disabled_photo_focus: 'Ajuste a posição da foto e depois você poderá salvar.',

@@ -127,6 +127,9 @@ export function TravelDiaryPageContent({
   const [shareCapturing, setShareCapturing] = useState(false);
   const [shareMapBlobs, setShareMapBlobs] = useState<Record<string, string>>({});
   const [shareFiles, setShareFiles] = useState<File[] | null>(null);
+  const [shareReady, setShareReady] = useState(false);
+  const shareFilesRef = useRef<File[] | null>(null);
+  shareFilesRef.current = shareFiles;
   const dayCaptureRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -393,6 +396,22 @@ export function TravelDiaryPageContent({
         createdBlobs.length = 0;
       }
       if (!files.length) return;
+      setShareFiles(files);
+      shareFilesRef.current = files;
+      setShareReady(true);
+    } catch (err) {
+      console.error('[travel-diary] share:', err);
+    } finally {
+      createdBlobs.forEach((url) => URL.revokeObjectURL(url));
+      setShareBusy(false);
+    }
+  }, [trip, shareBusy, shareFiles, timelineSlots]);
+
+  const sendPreparedShare = async () => {
+    const files = shareFilesRef.current;
+    if (!trip || shareBusy || !files?.length) return;
+    setShareBusy(true);
+    try {
       const batch = files.slice(0, SHARE_BATCH);
       const rest = files.slice(SHARE_BATCH);
       const result = await shareResult({
@@ -402,17 +421,20 @@ export function TravelDiaryPageContent({
         omitTitle: true,
       });
       if (result === 'shared' || result === 'copied' || result === 'downloaded') {
-        setShareFiles(rest.length > 0 ? rest : null);
+        const next = rest.length > 0 ? rest : null;
+        setShareFiles(next);
+        shareFilesRef.current = next;
+        setShareReady(Boolean(next));
         return;
       }
       setShareFiles(files);
+      setShareReady(true);
     } catch (err) {
       console.error('[travel-diary] share:', err);
     } finally {
-      createdBlobs.forEach((url) => URL.revokeObjectURL(url));
       setShareBusy(false);
     }
-  }, [trip, shareBusy, shareFiles, timelineSlots]);
+  };
 
   useEffect(() => {
     try {
@@ -1066,6 +1088,10 @@ export function TravelDiaryPageContent({
             <button
               type="button"
               onClick={() => {
+                if (shareFilesRef.current?.length) {
+                  setShareReady(true);
+                  return;
+                }
                 void shareDiary();
               }}
               disabled={shareBusy}
@@ -1360,6 +1386,41 @@ export function TravelDiaryPageContent({
           </>
         )}
       </div>
+      {shareReady ? (
+        <div
+          className="fixed inset-0 z-[1210] flex items-end justify-center bg-black/40 p-4 sm:items-center"
+          onClick={() => {
+            if (shareBusy) return;
+            setShareReady(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              disabled={shareBusy}
+              onClick={() => void sendPreparedShare()}
+              className="inline-flex w-full cursor-pointer items-center justify-center rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-60"
+            >
+              {shareBusy ? t('loading') : t('share_send')}
+            </button>
+            <button
+              type="button"
+              disabled={shareBusy}
+              onClick={() => {
+                setShareReady(false);
+                setShareFiles(null);
+                shareFilesRef.current = null;
+              }}
+              className="mt-2 inline-flex w-full cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              {t('cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {shareCapturing && typeof document !== 'undefined'
         ? createPortal(
             <div className="pointer-events-none fixed left-[-12000px] top-0 z-[-1] w-[420px] bg-white p-3">
