@@ -43,7 +43,7 @@ function localTodayYmd(): string {
   return `${d.getFullYear()}-${month}-${day}`;
 }
 
-const SHARE_DAY_LIMIT = 8;
+const SHARE_BATCH = 8;
 
 function groupDiarySlotsByDay<T extends { day_date: string }>(slots: T[]): { date: string; slots: T[] }[] {
   const days: { date: string; slots: T[] }[] = [];
@@ -293,53 +293,116 @@ export function TravelDiaryPageContent({
     if (!trip || shareBusy) return;
     setShareBusy(true);
     const createdBlobs: string[] = [];
+    const inflight: Promise<unknown>[] = [];
+    const raceTimeout = <T,>(work: Promise<T>, ms: number) => {
+      inflight.push(work);
+      return new Promise<T | null>((resolve) => {
+        const timer = window.setTimeout(() => resolve(null), ms);
+        void work.then(
+          (value) => {
+            window.clearTimeout(timer);
+            resolve(value);
+          },
+          () => {
+            window.clearTimeout(timer);
+            resolve(null);
+          },
+        );
+      });
+    };
+    const waitFrames = () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
     try {
       let files = shareFiles;
       if (!files || files.length === 0) {
-        const days = groupDiarySlotsByDay(timelineSlots).slice(0, SHARE_DAY_LIMIT);
+        const days = groupDiarySlotsByDay(timelineSlots);
         const blobs: Record<string, string> = {};
-        for (const day of days) {
-          for (const slot of day.slots) {
-            if (!parseShowMap(slot.entry?.show_map)) continue;
-            if (slot.latitude == null || slot.longitude == null) continue;
-            const blob = await fetchShareStaticMapBlobUrl(
-              buildSharePlaceStaticMapUrl({ latitude: slot.latitude, longitude: slot.longitude }),
+        const mapJobs = days.flatMap((day) => day.slots).filter((slot) => {
+          if (!parseShowMap(slot.entry?.show_map)) return false;
+          return slot.latitude != null && slot.longitude != null;
+        });
+        const loadMap = async (slot: (typeof mapJobs)[number]) => {
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const blob = await raceTimeout(
+              fetchShareStaticMapBlobUrl(
+                buildSharePlaceStaticMapUrl({
+                  latitude: slot.latitude as number,
+                  longitude: slot.longitude as number,
+                }),
+              ),
+              8000,
             );
-            if (!blob) continue;
+            if (blob) return blob;
+          }
+          return null;
+        };
+        await Promise.all(
+          mapJobs.map(async (slot) => {
+            const blob = await loadMap(slot);
+            if (!blob) return;
             blobs[slot.key] = blob;
             createdBlobs.push(blob);
-          }
-        }
-        dayCaptureRefs.current = {};
-        flushSync(() => {
-          setShareMapBlobs(blobs);
-          setShareCapturing(true);
-        });
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        });
+          }),
+        );
+        const mountCapture = async () => {
+          dayCaptureRefs.current = {};
+          flushSync(() => {
+            setShareMapBlobs(blobs);
+            setShareCapturing(true);
+          });
+          await waitFrames();
+        };
+        await mountCapture();
         const captured: File[] = [];
+        let incomplete = false;
         for (const day of days) {
-          const el = dayCaptureRefs.current[day.date];
-          if (!el) continue;
-          const file = await captureElementToJpeg(el, `${trip.title}-${day.date}`);
-          if (file) captured.push(file);
+          let file: File | null = null;
+          for (let attempt = 0; attempt < 3 && !file; attempt += 1) {
+            if (attempt > 0) {
+              flushSync(() => setShareCapturing(false));
+              await mountCapture();
+            }
+            const el = dayCaptureRefs.current[day.date];
+            if (!el) {
+              await waitFrames();
+              continue;
+            }
+            file = await raceTimeout(captureElementToJpeg(el, `${trip.title}-${day.date}`), 25000);
+          }
+          if (!file) {
+            incomplete = true;
+            break;
+          }
+          captured.push(file);
         }
         flushSync(() => {
           setShareCapturing(false);
           setShareMapBlobs({});
         });
+        if (incomplete || captured.length !== days.length) return;
         files = captured;
+        await Promise.race([
+          Promise.allSettled(inflight),
+          new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 30000);
+          }),
+        ]);
+        createdBlobs.forEach((url) => URL.revokeObjectURL(url));
+        createdBlobs.length = 0;
       }
       if (!files.length) return;
+      const batch = files.slice(0, SHARE_BATCH);
+      const rest = files.slice(SHARE_BATCH);
       const result = await shareResult({
         title: trip.title,
-        files,
+        files: batch,
         saveFile: false,
         omitTitle: true,
       });
       if (result === 'shared' || result === 'copied' || result === 'downloaded') {
-        setShareFiles(null);
+        setShareFiles(rest.length > 0 ? rest : null);
         return;
       }
       setShareFiles(files);
@@ -1300,9 +1363,7 @@ export function TravelDiaryPageContent({
       {shareCapturing && typeof document !== 'undefined'
         ? createPortal(
             <div className="pointer-events-none fixed left-[-12000px] top-0 z-[-1] w-[420px] bg-white p-3">
-              {groupDiarySlotsByDay(timelineSlots)
-                .slice(0, SHARE_DAY_LIMIT)
-                .map((day) => (
+              {groupDiarySlotsByDay(timelineSlots).map((day) => (
                   <div
                     key={day.date}
                     ref={(el) => {

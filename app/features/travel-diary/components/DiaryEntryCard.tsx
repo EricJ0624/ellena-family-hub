@@ -1057,10 +1057,20 @@ export function DiaryEntryCard({
           ) : null}
 
           {showLeftMeta || displayMap ? (
-            <div className={`flex items-stretch gap-2${note.trim() ? ' mt-2' : ' mt-3'}`}>
-              <div className="flex w-max max-w-[58%] shrink-0 flex-col justify-center gap-1.5">
+            <div className={`flex items-stretch gap-2 overflow-hidden${note.trim() ? ' mt-2' : ' mt-3'}`}>
+              <div
+                className={[
+                  'relative z-10 flex min-w-0 flex-col justify-center gap-1.5 overflow-hidden',
+                  fitFrame ? 'max-w-[46%] shrink' : 'w-max max-w-[58%] shrink-0',
+                ].join(' ')}
+              >
                 {selectedMoods.length > 0 ? (
-                  <div className="flex w-max max-w-[calc(2rem*5+0.375rem*4)] flex-wrap items-center gap-1.5">
+                  <div
+                    className={[
+                      'flex flex-wrap items-center gap-1.5',
+                      fitFrame ? 'max-w-full' : 'w-max max-w-[calc(2rem*5+0.375rem*4)]',
+                    ].join(' ')}
+                  >
                     {selectedMoods.map((m) => (
                       <span
                         key={m}
