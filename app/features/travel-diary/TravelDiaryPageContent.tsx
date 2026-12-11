@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -18,7 +19,7 @@ import type {
   TravelTransport,
 } from '@/lib/modules/travel-planner/types';
 import { intlLocaleForLang } from '@/lib/language-fonts';
-import type { TravelDiaryEntry } from '@/lib/modules/travel-planner/diary-types';
+import { parseShowMap, type TravelDiaryEntry } from '@/lib/modules/travel-planner/diary-types';
 import { buildUnifiedItineraries } from '@/lib/modules/travel-planner/unified-itinerary';
 import { buildDiaryTimelineSlots, buildHiddenDiarySlots } from '@/lib/modules/travel-planner/diary-timeline';
 import { canWriteDiary } from '@/lib/modules/travel-planner/diary-eligibility';
@@ -28,8 +29,9 @@ import { DiaryHiddenSlotList } from '@/app/features/travel-diary/components/Diar
 import { DiaryHorizontalPager } from '@/app/features/travel-diary/components/DiaryHorizontalPager';
 import { TravelFieldRecordHost } from '@/app/features/travel-planner/components/TravelFieldRecordHost';
 import { getTravelTranslation } from '@/lib/translations/travel';
-import { diaryShareText } from '@/lib/share/diary-share-text';
-import { imageFilesFromUrls, shareButtonLabel, shareResult } from '@/lib/share/share-result';
+import { captureElementToJpeg } from '@/lib/share/capture-element';
+import { shareButtonLabel, shareResult } from '@/lib/share/share-result';
+import { buildSharePlaceStaticMapUrl, fetchShareStaticMapBlobUrl } from '@/lib/share/share-static-map';
 
 const API = '/api/v1/travel';
 const VIEW_MODE_KEY = 'ellena-travel-diary-view';
@@ -39,6 +41,24 @@ function localTodayYmd(): string {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${month}-${day}`;
+}
+
+const SHARE_DAY_LIMIT = 8;
+
+function groupDiarySlotsByDay<T extends { day_date: string }>(slots: T[]): { date: string; slots: T[] }[] {
+  const days: { date: string; slots: T[] }[] = [];
+  const index = new Map<string, number>();
+  for (const slot of slots) {
+    const date = slot.day_date;
+    let i = index.get(date);
+    if (i == null) {
+      i = days.length;
+      index.set(date, i);
+      days.push({ date, slots: [] });
+    }
+    days[i]!.slots.push(slot);
+  }
+  return days;
 }
 
 type DiaryViewMode = 'vertical' | 'horizontal';
@@ -104,6 +124,10 @@ export function TravelDiaryPageContent({
   const [loading, setLoading] = useState(true);
   const [hidingAll, setHidingAll] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const [shareCapturing, setShareCapturing] = useState(false);
+  const [shareMapBlobs, setShareMapBlobs] = useState<Record<string, string>>({});
+  const [shareFiles, setShareFiles] = useState<File[] | null>(null);
+  const dayCaptureRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [savingTitle, setSavingTitle] = useState(false);
@@ -268,56 +292,64 @@ export function TravelDiaryPageContent({
   const shareDiary = useCallback(async () => {
     if (!trip || shareBusy) return;
     setShareBusy(true);
+    const createdBlobs: string[] = [];
     try {
-      const text = diaryShareText(
-        trip,
-        timelineSlots.map((slot) => {
-          const sourceKey =
-            slot.source_kind && slot.source_id ? `${slot.source_kind}:${slot.source_id}` : '';
-          const fb = sourceKey
-            ? feedback.find((row) => `${row.source_kind}:${row.source_id}` === sourceKey) ?? null
-            : null;
-          const linkedById = fb?.travel_expense_id
-            ? expenses.find((row) => row.id === fb.travel_expense_id) ?? null
-            : null;
-          let linked = linkedById;
-          if (!linked && sourceKey) {
-            for (const row of expenses) {
-              if (!row.source_kind || !row.source_id) continue;
-              if (`${row.source_kind}:${row.source_id}` !== sourceKey) continue;
-              if (!linked || row.diary_origin) linked = row;
-            }
-          }
-          const spend = linked && linked.entry_type !== 'addition' ? linked : null;
-          return {
-            day_date: slot.day_date,
-            title: slot.title,
-            note: slot.entry?.note,
-            moods: slot.entry?.mood_tags,
-            latitude: slot.latitude,
-            longitude: slot.longitude,
-            expense: spend ? `${spend.amount} ${spend.currency}` : null,
-          };
-        }),
-      );
-      const urls: string[] = [];
-      for (const slot of timelineSlots) {
-        const entryId = slot.entry?.id;
-        if (!entryId || !entryPhotos) continue;
-        for (const photo of entryPhotos.get(entryId) ?? []) {
-          if (photo.mime_type.startsWith('image/') && photo.image_url && photo.image_url !== 'expired') {
-            urls.push(photo.image_url);
+      let files = shareFiles;
+      if (!files || files.length === 0) {
+        const days = groupDiarySlotsByDay(timelineSlots).slice(0, SHARE_DAY_LIMIT);
+        const blobs: Record<string, string> = {};
+        for (const day of days) {
+          for (const slot of day.slots) {
+            if (!parseShowMap(slot.entry?.show_map)) continue;
+            if (slot.latitude == null || slot.longitude == null) continue;
+            const blob = await fetchShareStaticMapBlobUrl(
+              buildSharePlaceStaticMapUrl({ latitude: slot.latitude, longitude: slot.longitude }),
+            );
+            if (!blob) continue;
+            blobs[slot.key] = blob;
+            createdBlobs.push(blob);
           }
         }
+        dayCaptureRefs.current = {};
+        flushSync(() => {
+          setShareMapBlobs(blobs);
+          setShareCapturing(true);
+        });
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+        const captured: File[] = [];
+        for (const day of days) {
+          const el = dayCaptureRefs.current[day.date];
+          if (!el) continue;
+          const file = await captureElementToJpeg(el, `${trip.title}-${day.date}`);
+          if (file) captured.push(file);
+        }
+        flushSync(() => {
+          setShareCapturing(false);
+          setShareMapBlobs({});
+        });
+        files = captured;
       }
-      const files = await imageFilesFromUrls(urls);
-      await shareResult({ title: trip.title, text, files });
+      if (!files.length) return;
+      const result = await shareResult({
+        title: trip.title,
+        files,
+        saveFile: false,
+        omitTitle: true,
+      });
+      if (result === 'shared' || result === 'copied' || result === 'downloaded') {
+        setShareFiles(null);
+        return;
+      }
+      setShareFiles(files);
     } catch (err) {
       console.error('[travel-diary] share:', err);
     } finally {
+      createdBlobs.forEach((url) => URL.revokeObjectURL(url));
       setShareBusy(false);
     }
-  }, [trip, shareBusy, timelineSlots, entryPhotos, feedback, expenses]);
+  }, [trip, shareBusy, shareFiles, timelineSlots]);
 
   useEffect(() => {
     try {
@@ -679,7 +711,10 @@ export function TravelDiaryPageContent({
     await loadAll();
   };
 
-  const renderSlotCard = (slot: (typeof timelineSlots)[number]) => {
+  const renderSlotCard = (
+    slot: (typeof timelineSlots)[number],
+    extras?: { shareCapture?: boolean; shareMapSrc?: string | null; fitFrame?: boolean },
+  ) => {
     const fb =
       slot.source_kind && slot.source_id
         ? feedbackBySource.get(`${slot.source_kind}:${slot.source_id}`) ?? null
@@ -699,7 +734,9 @@ export function TravelDiaryPageContent({
         feedback={fb}
         linkedExpense={linkedExpense}
         entryPhotos={entryPhotos}
-        fitFrame={viewMode === 'horizontal'}
+        fitFrame={extras?.fitFrame ?? viewMode === 'horizontal'}
+        shareCapture={extras?.shareCapture}
+        shareMapSrc={extras?.shareMapSrc}
         tripCurrency={tripCurrency}
         moneyLocale={moneyLocale}
         labels={{
@@ -1260,6 +1297,36 @@ export function TravelDiaryPageContent({
           </>
         )}
       </div>
+      {shareCapturing && typeof document !== 'undefined'
+        ? createPortal(
+            <div className="pointer-events-none fixed left-[-12000px] top-0 z-[-1] w-[420px] bg-white p-3">
+              {groupDiarySlotsByDay(timelineSlots)
+                .slice(0, SHARE_DAY_LIMIT)
+                .map((day) => (
+                  <div
+                    key={day.date}
+                    ref={(el) => {
+                      dayCaptureRefs.current[day.date] = el;
+                    }}
+                    className="mb-4 bg-white p-2"
+                  >
+                    <p className="m-0 mb-1 text-base font-bold text-slate-800">{trip?.title}</p>
+                    <p className="m-0 mb-3 text-sm text-slate-500">{day.date}</p>
+                    <div className="flex flex-col gap-3">
+                      {day.slots.map((slot) =>
+                        renderSlotCard(slot, {
+                          shareCapture: true,
+                          shareMapSrc: shareMapBlobs[slot.key] ?? null,
+                          fitFrame: false,
+                        }),
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

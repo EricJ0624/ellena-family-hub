@@ -37,6 +37,7 @@ import { DiaryPhotoCollage } from './DiaryPhotoCollage';
 import { DiaryPhotoFocusModal } from './DiaryPhotoFocusModal';
 import { DiaryPhotoGalleryModal } from './DiaryPhotoGalleryModal';
 import { DiaryPlaceMapPreview } from './DiaryPlaceMapPreview';
+import { FamilyLogShareMapImage } from '@/app/features/family-log/components/FamilyLogShareMapImage';
 import { FieldTrackRouteMap } from '@/app/features/travel-planner/components/FieldTrackRouteMap';
 import { FamilyAlbumPickerModal } from './FamilyAlbumPickerModal';
 import { useGroup } from '@/app/contexts/GroupContext';
@@ -143,6 +144,9 @@ type Props = {
   entryPhotos?: Map<string, UploadedAttachment[]> | null;
   /** 가로 보기: 카드 높이에 맞춰 내용을 줄이고 안쪽 스크롤은 쓰지 않는다. */
   fitFrame?: boolean;
+  /** 공유 JPG 캡처. 편집·삭제 버튼을 숨기고 지도를 그림으로 넣는다. */
+  shareCapture?: boolean;
+  shareMapSrc?: string | null;
 };
 
 function FrameFit({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
@@ -244,6 +248,8 @@ export function DiaryEntryCard({
   onHide,
   entryPhotos = null,
   fitFrame = false,
+  shareCapture = false,
+  shareMapSrc = null,
 }: Props) {
   const { uiTheme } = useGroup();
   const isFamilyTheme = uiTheme === 'kids_friendly';
@@ -950,7 +956,7 @@ export function DiaryEntryCard({
     }
   };
 
-  const isView = mode === 'view';
+  const isView = shareCapture || mode === 'view';
   const selectedMoods = MOOD_OPTIONS.filter((m) => moods.includes(m));
   const placeRef = {
     title: slot.title,
@@ -1095,7 +1101,9 @@ export function DiaryEntryCard({
                 ) : null}
               </div>
               {displayMap ? (
-                routeTrackId ? (
+                shareCapture && shareMapSrc ? (
+                  <FamilyLogShareMapImage src={shareMapSrc} />
+                ) : shareCapture ? null : routeTrackId ? (
                   <FieldTrackRouteMap groupId={groupId} trackId={routeTrackId} />
                 ) : (
                   <DiaryPlaceMapPreview place={placeRef} sourceKind={slot.source_kind} />
@@ -1132,49 +1140,61 @@ export function DiaryEntryCard({
             </div>
           ) : null}
 
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMode('edit')}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                {labels.edit}
-              </button>
-              <button
-                type="button"
-                disabled={acting}
-                onClick={() => void handleHide()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {labels.hide}
-              </button>
-            </div>
-            {expenseText ? (
-              <span className={['text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
-                {expenseText}
-              </span>
-            ) : null}
-          </div>
-          {receipts.length > 0 ? (
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {receipts.map((att) => (
-                <a
-                  key={att.id}
-                  href={att.image_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block overflow-hidden rounded-md border border-slate-200"
-                >
-                  <img
-                    src={att.thumbnail_url || att.image_url}
-                    alt={att.original_filename}
-                    className="h-[72px] w-full object-cover"
-                  />
-                </a>
-              ))}
+          {expenseText || receipts.length > 0 || !shareCapture ? (
+            <div className="mt-3 flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                {expenseText ? (
+                  <div className={['text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
+                    {expenseText}
+                  </div>
+                ) : null}
+                {receipts.length > 0 ? (
+                  <div className={`grid grid-cols-4 gap-2${expenseText ? ' mt-2' : ''}`}>
+                    {receipts.map((att) => {
+                      const src = shareCapture
+                        ? att.image_url || att.thumbnail_url
+                        : att.thumbnail_url || att.image_url;
+                      if (!src) return null;
+                      return (
+                        <a
+                          key={att.id}
+                          href={att.image_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block overflow-hidden rounded-md border border-slate-200"
+                        >
+                          <img
+                            src={src}
+                            alt={att.original_filename}
+                            className="h-[72px] w-full object-cover"
+                          />
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+              {shareCapture ? null : (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode('edit')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {labels.edit}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={acting}
+                    onClick={() => void handleHide()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {labels.hide}
+                  </button>
+                </div>
+              )}
             </div>
           ) : null}
         </>
