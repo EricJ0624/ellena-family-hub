@@ -77,6 +77,14 @@ function downloadFile(file: File) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+function sharePayload(opts: { title?: string; text?: string; files?: File[] }): ShareData {
+  const data: ShareData = {};
+  if (opts.title) data.title = opts.title;
+  if (opts.text) data.text = opts.text;
+  if (opts.files?.length) data.files = opts.files;
+  return data;
+}
+
 export async function shareResult(opts: {
   title: string;
   text?: string;
@@ -87,8 +95,10 @@ export async function shareResult(opts: {
   saveFile?: boolean;
   /** true면 파일과 글을 같이 넘기기를 먼저 시도한다. */
   preferCaption?: boolean;
+  /** true면 공유 시트 title을 넣지 않는다. 카카오가 제목 말풍선을 따로 만드는 경우. */
+  omitTitle?: boolean;
 }): Promise<'shared' | 'copied' | 'downloaded' | 'cancelled' | 'needs-gesture'> {
-  const title = safeTitle(opts.title);
+  const title = opts.omitTitle ? '' : safeTitle(opts.title);
   const body = safeText(opts.text ?? '');
   const mapUrl = opts.mapUrl && isGoogleMapsViewUrl(opts.mapUrl) ? opts.mapUrl.trim() : '';
   const text = [body, mapUrl].filter(Boolean).join('\n').slice(0, 3500);
@@ -99,9 +109,10 @@ export async function shareResult(opts: {
 
   if (files.length > 0 && hasShare) {
     const payloads: ShareData[] = [];
-    if (opts.preferCaption && text) payloads.push({ title, text, files });
-    payloads.push({ title, files });
-    if (!opts.preferCaption && text) payloads.push({ title, text, files });
+    const withTitle = title ? { title } : {};
+    if (opts.preferCaption && text) payloads.push(sharePayload({ ...withTitle, text, files }));
+    payloads.push(sharePayload({ ...withTitle, files }));
+    if (!opts.preferCaption && text) payloads.push(sharePayload({ ...withTitle, text, files }));
     let blocked = false;
     let attempted = false;
     for (const payload of payloads) {
@@ -120,7 +131,7 @@ export async function shareResult(opts: {
     }
     if (!attempted) {
       try {
-        await navigator.share({ title, files });
+        await navigator.share(sharePayload({ ...withTitle, files }));
         return 'shared';
       } catch (err) {
         if (isAbort(err)) return 'cancelled';
@@ -138,7 +149,7 @@ export async function shareResult(opts: {
 
   if (text && typeof navigator.share === 'function') {
     try {
-      await navigator.share({ title, text });
+      await navigator.share(sharePayload({ title: title || undefined, text }));
       return 'shared';
     } catch (err) {
       if (isAbort(err)) return 'cancelled';

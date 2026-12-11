@@ -17,7 +17,6 @@ export type FamilyLogLabels = {
   edit: string;
   share: string;
   sharePick: string;
-  shareGoPlace: string;
   shareSend: string;
   close: string;
   editTitle: string;
@@ -85,7 +84,6 @@ const ko: FamilyLogLabels = {
   edit: '편집',
   share: '공유',
   sharePick: '보낼 항목',
-  shareGoPlace: '장소로 가기',
   shareSend: '보내기',
   close: '닫기',
   editTitle: '제목',
@@ -153,7 +151,6 @@ const en: FamilyLogLabels = {
   edit: 'Edit',
   share: 'Share',
   sharePick: 'Include',
-  shareGoPlace: 'Open place',
   shareSend: 'Send',
   close: 'Close',
   editTitle: 'Title',
@@ -260,7 +257,6 @@ const ja: FamilyLogLabels = {
   edit: '編集',
   share: '共有',
   sharePick: '含める項目',
-  shareGoPlace: '場所を開く',
   shareSend: '送信',
   close: '閉じる',
   editTitle: 'タイトル',
@@ -328,7 +324,6 @@ const zhCN: FamilyLogLabels = {
   edit: '编辑',
   share: '分享',
   sharePick: '包含内容',
-  shareGoPlace: '前往地点',
   shareSend: '发送',
   close: '关闭',
   editTitle: '标题',
@@ -391,7 +386,6 @@ const zhTW: FamilyLogLabels = {
   edit: '編輯',
   share: '分享',
   sharePick: '包含內容',
-  shareGoPlace: '前往地點',
   shareSend: '傳送',
   close: '關閉',
   editTitle: '標題',
@@ -459,7 +453,6 @@ const es: FamilyLogLabels = {
   edit: 'Editar',
   share: 'Compartir',
   sharePick: 'Incluir',
-  shareGoPlace: 'Ir al lugar',
   shareSend: 'Enviar',
   close: 'Cerrar',
   editTitle: 'Título',
@@ -527,7 +520,6 @@ const fr: FamilyLogLabels = {
   edit: 'Modifier',
   share: 'Partager',
   sharePick: 'Inclure',
-  shareGoPlace: 'Ouvrir le lieu',
   shareSend: 'Envoyer',
   close: 'Fermer',
   editTitle: 'Titre',
@@ -595,7 +587,6 @@ const de: FamilyLogLabels = {
   edit: 'Bearbeiten',
   share: 'Teilen',
   sharePick: 'Einbeziehen',
-  shareGoPlace: 'Ort öffnen',
   shareSend: 'Senden',
   close: 'Schließen',
   editTitle: 'Titel',
@@ -663,7 +654,6 @@ const it: FamilyLogLabels = {
   edit: 'Modifica',
   share: 'Condividi',
   sharePick: 'Includi',
-  shareGoPlace: 'Apri luogo',
   shareSend: 'Invia',
   close: 'Chiudi',
   editTitle: 'Titolo',
@@ -731,7 +721,6 @@ const pt: FamilyLogLabels = {
   edit: 'Editar',
   share: 'Partilhar',
   sharePick: 'Incluir',
-  shareGoPlace: 'Abrir local',
   shareSend: 'Enviar',
   close: 'Fechar',
   editTitle: 'Título',

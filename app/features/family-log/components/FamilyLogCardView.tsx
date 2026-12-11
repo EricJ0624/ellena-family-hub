@@ -256,7 +256,10 @@ export function FamilyLogCardView({
       const result = await shareResult({
         title: card.title,
         files: [file],
+        mapUrl,
         saveFile: false,
+        preferCaption: Boolean(mapUrl),
+        omitTitle: true,
       });
       if (result === 'shared' || result === 'copied' || result === 'downloaded') {
         setShareOpen(false);
@@ -467,12 +470,6 @@ export function FamilyLogCardView({
               </button>
             </div>
           )}
-          {capturing && paintMap && mapsLink ? (
-            <div className="mt-3 rounded-lg bg-violet-600 px-3 py-2 text-center">
-              <div className="text-sm font-semibold text-white">{labels.shareGoPlace}</div>
-              <div className="mt-1 break-all text-[10px] leading-snug text-white/90">{mapsLink}</div>
-            </div>
-          ) : null}
           {!capturing && error ? <p className="m-0 mt-2 text-xs text-red-700">{error}</p> : null}
         </div>
       </div>
