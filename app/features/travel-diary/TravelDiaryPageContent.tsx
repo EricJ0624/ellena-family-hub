@@ -1282,7 +1282,7 @@ export function TravelDiaryPageContent({
           ) : null}
           {timelineSlots.length > 0 ? (
             <DiaryHorizontalPager layout={viewMode} label={t('view_horizontal')} isDark={isDarkPage}>
-              {timelineSlots.map(renderSlotCard)}
+              {timelineSlots.map((slot) => renderSlotCard(slot))}
             </DiaryHorizontalPager>
           ) : null}
           {hiddenSlots.length > 0 ? (
