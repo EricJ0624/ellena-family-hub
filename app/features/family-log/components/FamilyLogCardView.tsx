@@ -253,18 +253,10 @@ export function FamilyLogCardView({
         mapUrl = readyShare?.mapUrl ?? mapUrl;
       }
       if (!file) return;
-      const lines = [card.title.trim(), card.day_date];
-      const address = card.address?.trim();
-      if (address) lines.push(address);
-      if (mapUrl) lines.push(labels.shareGoPlace);
-      const text = lines.filter(Boolean).join('\n');
       const result = await shareResult({
         title: card.title,
-        text,
         files: [file],
-        mapUrl,
         saveFile: false,
-        preferCaption: true,
       });
       if (result === 'shared' || result === 'copied' || result === 'downloaded') {
         setShareOpen(false);
@@ -411,79 +403,74 @@ export function FamilyLogCardView({
             </div>
           ) : null}
 
-          {(paintAmount && hasAmount) || (paintReceipts && receipts.length > 0) || !capturing ? (
-            <div className="mt-3 flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                {paintAmount && hasAmount ? (
-                  <div className={['text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
-                    {labels.expense} {card.amount}
-                    {card.currency ? ` ${card.currency}` : ''}
-                  </div>
-                ) : null}
-                {paintReceipts && receipts.length > 0 ? (
-                  <div className={`grid grid-cols-4 gap-2${paintAmount && hasAmount ? ' mt-2' : ''}`}>
-                    {receipts.map((receipt) => {
-                      const src = capturing
-                        ? receipt.image_url || receipt.thumbnail_url
-                        : receipt.thumbnail_url || receipt.image_url;
-                      if (!src) return null;
-                      return (
-                        <button
-                          key={receipt.id}
-                          type="button"
-                          onClick={() => window.open(receipt.image_url || src, '_blank', 'noopener,noreferrer')}
-                          className="block cursor-pointer overflow-hidden rounded-md border border-slate-200 p-0"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={src}
-                            alt={receipt.original_filename || labels.receipt}
-                            className="h-[72px] w-full object-cover"
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-              {capturing ? null : (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={shareBusy}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openSharePicker();
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                  >
-                    <Share2 className="h-3.5 w-3.5" />
-                    {shareBusy ? labels.loading : labels.share}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onEdit}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    {labels.edit}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={deleting}
-                    onClick={() => void removeCard()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {labels.delete}
-                  </button>
-                </div>
-              )}
+          {paintAmount && hasAmount ? (
+            <div className={['mt-3 text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
+              {labels.expense} {card.amount}
+              {card.currency ? ` ${card.currency}` : ''}
             </div>
           ) : null}
+          {paintReceipts && receipts.length > 0 ? (
+            <div className={`grid grid-cols-4 gap-2${paintAmount && hasAmount ? ' mt-2' : ' mt-3'}`}>
+              {receipts.map((receipt) => {
+                const src = capturing
+                  ? receipt.image_url || receipt.thumbnail_url
+                  : receipt.thumbnail_url || receipt.image_url;
+                if (!src) return null;
+                return (
+                  <button
+                    key={receipt.id}
+                    type="button"
+                    onClick={() => window.open(receipt.image_url || src, '_blank', 'noopener,noreferrer')}
+                    className="block cursor-pointer overflow-hidden rounded-md border border-slate-200 p-0"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={receipt.original_filename || labels.receipt}
+                      className="h-[72px] w-full object-cover"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {capturing ? null : (
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={shareBusy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openSharePicker();
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                {shareBusy ? labels.loading : labels.share}
+              </button>
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                {labels.edit}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void removeCard()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {labels.delete}
+              </button>
+            </div>
+          )}
           {capturing && paintMap && mapsLink ? (
-            <div className="mt-3 rounded-lg bg-violet-600 px-3 py-2 text-center text-sm font-semibold text-white">
-              {labels.shareGoPlace}
+            <div className="mt-3 rounded-lg bg-violet-600 px-3 py-2 text-center">
+              <div className="text-sm font-semibold text-white">{labels.shareGoPlace}</div>
+              <div className="mt-1 break-all text-[10px] leading-snug text-white/90">{mapsLink}</div>
             </div>
           ) : null}
           {!capturing && error ? <p className="m-0 mt-2 text-xs text-red-700">{error}</p> : null}
