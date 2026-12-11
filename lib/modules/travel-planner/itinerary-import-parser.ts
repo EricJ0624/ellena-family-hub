@@ -32,16 +32,20 @@ const DATE_RANGE_RE =
 const BUDGET_RE = /(?:예산|budget|총\s*예산)[:\s]*([0-9,]+)\s*(?:원|krw|만원)?/i;
 const NIGHT_DAY_RE = /(\d+)\s*박\s*(\d+)\s*일/;
 const KR_MD_RE = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/;
-const SLOT_TOKEN = '이동|오전(?:\\s*~\\s*오후)?|오후|종일|이른\\s*아침|아침|점심|저녁|브런치';
+const SLOT_TOKEN =
+  '이동|오전(?:\\s*~\\s*오후)?|오후|종일|이른\\s*아침|아침|점심|저녁|브런치|移動|午前|午後|終日|朝|昼|夜|交通|移动|移動|上午|下午|全天|早上|晚上|transfer|morning|afternoon|evening|all[\\s-]?day|full[\\s-]?day|night|traslado|mañana|tarde|noche|todo\\s+el\\s+día|transfert|matin|après-midi|apres-midi|soir|toute\\s+la\\s+journée|toute\\s+la\\s+journee|vormittag|nachmittag|abend|ganztägig|ganztaegig|trasferimento|mattina|pomeriggio|sera|tutto\\s+il\\s+giorno|deslocamento|manhã|manha|dia\\s+todo';
 const LABELED_LINE_RE = new RegExp(
-  `^(?:${SLOT_TOKEN}|체크인|체크아웃|추천\\s*호텔|호텔|숙소|미식\\s*노트|미슐랭[^:：]*노트|선정\\s*이유|노트)(?:\\s*\\/\\s*(?:${SLOT_TOKEN}))*(?:\\s*\\([^)]*\\))?\\s*[:：]`,
+  `^(?:${SLOT_TOKEN}|체크인|체크아웃|추천\\s*호텔|호텔|숙소|미식\\s*노트|미슐랭[^:：]*노트|선정\\s*이유|노트|check[\\s-]?in|check[\\s-]?out|recommended\\s+hotel|reason)(?:\\s*\\/\\s*(?:${SLOT_TOKEN}))*(?:\\s*\\([^)]*\\))?\\s*[:：]`,
   'i',
 );
 const EMOJI_LABELED_RE = /^[🏨🍽️🚗✈️⭐]\s*/;
 const STAYOVER_RE = /숙소\s*연박|연박|same\s*hotel|stay\s*over/i;
-const REASON_RE = /^선정\s*이유\s*[:：]?\s*/i;
-const DINING_NOTE_RE = /^(?:🍽️\s*)?(?:미슐랭[^:：]*|미식)\s*노트\s*[:：]\s*/i;
-const HOTEL_LABEL_RE = /^(?:🏨\s*)?(?:추천\s*)?호텔(?:\s*\([^)]*\))?\s*[:：]\s*/i;
+const REASON_RE =
+  /^(?:선정\s*이유|選定理由|选择理由|選擇理由|reason|motivo|raison|grund)\s*[:：]?\s*/i;
+const DINING_NOTE_RE =
+  /^(?:🍽️\s*)?(?:(?:미슐랭[^:：]*|미식)\s*노트|(?:michelin(?:\s+inspector(?:'s)?)?\s+)?(?:dining|food|gourmet)\s+note|ミシュラン[^:：]*美食ノート|美食ノート|米其林[^:：]*美食笔记|米其林[^:：]*美食筆記|美食笔记|美食筆記|nota\s+gastron[oó]mica[^:：]*|note\s+gastronomique[^:：]*|gourmetnotiz[^:：]*|nota\s+gastronomica[^:：]*|nota\s+gastronômica[^:：]*)\s*[:：]\s*/i;
+const HOTEL_LABEL_RE =
+  /^(?:🏨\s*)?(?:(?:추천\s*)?호텔|추천\s*숙소|숙소|(?:recommended|suggested)\s+(?:hotel|stay|accommodation)|おすすめ(?:の)?ホテル|ホテル|推荐酒店|推薦飯店|推薦酒店|hotel\s+recomendado|h[ôo]tel\s+recommand[ée]|empfohlenes\s+hotel|hotel\s+consigliato)(?:\s*\([^)]*\))?\s*[:：]\s*/i;
 /** "이동:" 및 Gemini 스타일 "이동/오전/오후/종일:" 모두 매칭 */
 const TIME_OF_DAY_LABEL_RE = new RegExp(
   `^(?:${SLOT_TOKEN})(?:\\s*\\/\\s*(?:${SLOT_TOKEN}))*\\s*[:：]\\s*`,
@@ -255,6 +259,15 @@ function cleanHotelName(raw: string): string {
     .replace(/^🏨\s*/, '')
     .replace(DATE_RANGE_RE, '')
     .trim();
+  const labelPrefix = name.split(/[:：]/)[0] ?? '';
+  if (
+    /[:：]/.test(name) &&
+    /hotel|hostel|stay|accommodation|lodging|숙소|호텔|ホテル|酒店|飯店|旅館|hébergement|unterkunft|alloggio|hospedagem|alojamiento/i.test(
+      labelPrefix,
+    )
+  ) {
+    name = name.replace(/^[^:：]{1,48}[:：]\s*/, '').trim();
+  }
   name = name.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
   name = name.replace(/\s*(?:혹은|또는)\s+.+$/u, '').trim();
   return name || raw.trim();
@@ -310,7 +323,7 @@ function extractTripMeta(lines: string[], defaultYear: number): ParsedTripMeta {
   }
 
   const destMatch = head.match(
-    /(?:^|\n)(?:.{0,40}?)(방콕|파리|도쿄|오사카|서울|부산|제주|뉴욕|런던|싱가포르|다낭|호치민|하노이|발리|세부|보홀|타이베이|홍콩|마카오|시드니|로마|바르셀로나|치앙마이|푸켓|쿠알라룸푸르|[가-힣]{2,10})\b/m,
+    /(?:^|\n)(?:.{0,40}?)(방콕|파리|도쿄|오사카|서울|부산|제주|뉴욕|런던|싱가포르|다낭|호치민|하노이|발리|세부|보홀|타이베이|홍콩|마카오|시드니|로마|바르셀로나|치앙마이|푸켓|쿠알라룸푸르|Bangkok|Paris|Tokyo|Osaka|Seoul|Busan|Jeju|Singapore|Bali|Cebu|Bohol|Taipei|Sydney|Rome|Barcelona|ボホール|薄荷島|薄荷岛|[가-힣]{2,10})\b/m,
   );
   if (destMatch?.[1]) {
     meta.destination = destMatch[1].trim();
@@ -502,8 +515,8 @@ export function parseItineraryImportText(rawText: string): ParseItineraryImportR
     // 선정 이유 → 직전 숙소/항목 설명으로 합침
     if (REASON_RE.test(trimmed)) {
       const reason = trimmed.replace(REASON_RE, '').trim();
-      if (lastHotel) appendDescription(lastHotel, reason ? `선정 이유: ${reason}` : trimmed);
-      else if (lastItem) appendDescription(lastItem, reason ? `선정 이유: ${reason}` : trimmed);
+      if (lastHotel) appendDescription(lastHotel, trimmed);
+      else if (lastItem) appendDescription(lastItem, trimmed);
       continue;
     }
 
@@ -583,7 +596,12 @@ export function parseItineraryImportText(rawText: string): ParseItineraryImportR
     }
 
     if (DINING_NOTE_RE.test(trimmed) || /^🍽️/.test(trimmed)) {
-      const body = trimmed.replace(DINING_NOTE_RE, '').replace(/^🍽️\s*/, '').trim();
+      const withoutDiningLabel = trimmed.replace(DINING_NOTE_RE, '').replace(/^🍽️\s*/, '').trim();
+      const diningColon = withoutDiningLabel.search(/[:：]/);
+      const body =
+        diningColon > 0 && diningColon < 80 && /^🍽️/.test(trimmed)
+          ? withoutDiningLabel.slice(diningColon + 1).trim() || withoutDiningLabel
+          : withoutDiningLabel;
       const { title, description } = splitTitleDescription(body || trimmed);
       const item: ParsedImportItem = {
         id: nextId(),

@@ -14,7 +14,6 @@ import { intlLocaleForLang } from '@/lib/language-fonts';
 import {
   applyImportedItinerary,
   createTripFromImport,
-  IMPORT_PROMPT_TEMPLATE,
 } from '@/lib/modules/travel-planner/itinerary-import-apply';
 import {
   parseItineraryImportText,
@@ -40,16 +39,29 @@ const KIND_OPTIONS: ImportItemKind[] = [
   'other',
 ];
 
-const AI_THEME_OPTIONS = [
-  { value: '', label: '선택 안 함' },
-  { value: '가족여행', label: '가족여행' },
-  { value: '자연/힐링', label: '자연/힐링' },
-  { value: '맛집 투어', label: '맛집 투어' },
-  { value: '문화/역사', label: '문화/역사' },
-  { value: '액티비티', label: '액티비티' },
-  { value: '도시 관광', label: '도시 관광' },
-  { value: '휴양/리조트', label: '휴양/리조트' },
+const AI_THEME_OPTIONS: { value: string; labelKey: Parameters<typeof getTravelTranslation>[1] }[] = [
+  { value: '', labelKey: 'import_ai_theme_none' },
+  { value: 'family', labelKey: 'import_ai_theme_family' },
+  { value: 'nature', labelKey: 'import_ai_theme_nature' },
+  { value: 'food', labelKey: 'import_ai_theme_food' },
+  { value: 'culture', labelKey: 'import_ai_theme_culture' },
+  { value: 'activity', labelKey: 'import_ai_theme_activity' },
+  { value: 'city', labelKey: 'import_ai_theme_city' },
+  { value: 'resort', labelKey: 'import_ai_theme_resort' },
 ];
+
+const AI_OUTPUT_LANGUAGE: Record<string, string> = {
+  ko: 'Korean',
+  en: 'English',
+  ja: 'Japanese',
+  'zh-CN': 'Simplified Chinese',
+  'zh-TW': 'Traditional Chinese',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  pt: 'Portuguese',
+};
 
 export function TravelImportWizard({
   onClose,
@@ -63,6 +75,7 @@ export function TravelImportWizard({
   const router = useRouter();
   const { lang } = useLanguage();
   const tt = (key: Parameters<typeof getTravelTranslation>[1]) => getTravelTranslation(lang, key);
+  const samplePrompt = tt('import_sample_prompt');
   const { currentGroupId, userRole, isOwner } = useGroup();
   const isTripAdmin = userRole === 'ADMIN' || isOwner;
   const localeForMoney = intlLocaleForLang(lang);
@@ -153,7 +166,7 @@ export function TravelImportWizard({
 
   const handleCopyPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(IMPORT_PROMPT_TEMPLATE);
+      await navigator.clipboard.writeText(samplePrompt);
       setCopyDone(true);
       setTimeout(() => setCopyDone(false), 2000);
     } catch {
@@ -189,14 +202,29 @@ export function TravelImportWizard({
 
   const handleAiGenerate = async () => {
     clearPlan();
+    const themeLabel = aiTheme
+      ? tt(AI_THEME_OPTIONS.find((opt) => opt.value === aiTheme)?.labelKey ?? 'import_ai_theme_none')
+      : '';
     const plan = await generate(
       {
-        title: formTitle.trim() || formDestination.trim() || '가족 여행',
+        title: formTitle.trim() || formDestination.trim() || tt('import_ai_default_title'),
         destination: formDestination.trim(),
         start_date: formStartDate,
         end_date: formEndDate,
       },
-      { theme: aiTheme, notes: aiNotes, isKorean },
+      {
+        theme: themeLabel,
+        notes: aiNotes,
+        isKorean,
+        outputLanguage: AI_OUTPUT_LANGUAGE[lang] ?? 'English',
+        messages: {
+          needKey: tt('import_ai_need_key'),
+          needDates: tt('import_ai_need_dates'),
+          needDestination: tt('import_ai_need_destination'),
+          parseFailed: tt('import_ai_parse_failed'),
+          requestFailed: tt('import_ai_request_failed'),
+        },
+      },
     );
     if (!plan) return;
     const parsed = aiTravelPlanToImportItems(plan);
@@ -207,7 +235,11 @@ export function TravelImportWizard({
     setItems(parsed);
     setDayTitles([]);
     if (!formTitle.trim()) {
-      setFormTitle(formDestination.trim() ? `${formDestination.trim()} 여행` : '가족 여행');
+      setFormTitle(
+        formDestination.trim()
+          ? tt('import_ai_trip_title').replace('{destination}', formDestination.trim())
+          : tt('import_ai_default_title'),
+      );
     }
     setStep('trip');
   };
@@ -355,7 +387,7 @@ export function TravelImportWizard({
                 </button>
                 {showPromptExample && (
                   <pre className="mb-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-xs text-slate-600">
-                    {IMPORT_PROMPT_TEMPLATE}
+                    {samplePrompt}
                   </pre>
                 )}
                 <button
@@ -395,21 +427,21 @@ export function TravelImportWizard({
                   onClick={openAccountSettings}
                   className="cursor-pointer border-0 bg-transparent p-0 text-sm font-semibold text-violet-700 underline underline-offset-2 hover:text-violet-900"
                 >
-                  사용자 AI API를 연결해 보세요
+                  {tt('import_ai_connect')}
                 </button>
-                <span className="text-slate-500"> — 연결하면 이 창에서 바로 일정을 생성할 수 있습니다.</span>
+                <span className="text-slate-500">{tt('import_ai_connect_hint')}</span>
               </p>
             )}
 
             {/* API 키 있음 — 붙여넣기 아래에서도 바로 생성 가능 */}
             {hasApiKey && (
               <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 shadow-sm">
-                <p className="m-0 mb-3 text-sm font-semibold text-indigo-800">🤖 AI로 여행 계획 짜기</p>
+                <p className="m-0 mb-3 text-sm font-semibold text-indigo-800">🤖 {tt('import_ai_title')}</p>
                 <label className="mb-1 block text-xs font-medium text-slate-600">{tt('label_destination')} *</label>
                 <input
                   value={formDestination}
                   onChange={(e) => setFormDestination(e.target.value)}
-                  placeholder="예: 제주도"
+                  placeholder={tt('import_ai_destination_placeholder')}
                   className="mb-2 box-border min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                 />
                 <div className="mb-2 grid grid-cols-2 gap-2">
@@ -432,23 +464,23 @@ export function TravelImportWizard({
                     />
                   </div>
                 </div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">여행 테마</label>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{tt('import_ai_theme')}</label>
                 <select
                   value={aiTheme}
                   onChange={(e) => setAiTheme(e.target.value)}
                   className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                 >
                   {AI_THEME_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'none'} value={opt.value}>{opt.label}</option>
+                    <option key={opt.value || 'none'} value={opt.value}>{tt(opt.labelKey)}</option>
                   ))}
                 </select>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  추가 요청사항 <span className="font-normal text-slate-400">(선택)</span>
+                  {tt('import_ai_notes')} <span className="font-normal text-slate-400">{tt('import_ai_optional')}</span>
                 </label>
                 <textarea
                   value={aiNotes}
                   onChange={(e) => setAiNotes(e.target.value)}
-                  placeholder="예: 아이 동반, 무리하지 않는 일정…"
+                  placeholder={tt('import_ai_notes_placeholder')}
                   rows={2}
                   maxLength={300}
                   className="mb-3 w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
@@ -465,9 +497,9 @@ export function TravelImportWizard({
                   className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-indigo-600 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
                   {generating ? (
-                    <><Loader2 className="h-4 w-4 animate-spin" />AI가 계획을 생성 중…</>
+                    <><Loader2 className="h-4 w-4 animate-spin" />{tt('import_ai_generating')}</>
                   ) : (
-                    <>✨ AI 여행 계획 생성</>
+                    <>✨ {tt('import_ai_generate')}</>
                   )}
                 </button>
               </div>

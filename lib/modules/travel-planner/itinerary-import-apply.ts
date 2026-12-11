@@ -198,6 +198,7 @@ export async function createTripFromImport(params: {
   return id;
 }
 
+/** 한국어 기본 샘플. 화면 표시·복사는 언어별 import_sample_prompt를 사용한다. */
 export const IMPORT_PROMPT_TEMPLATE = `보홀 다이빙 여행 일정 짜줘.
 각 Day마다 아래 형식으로 써줘.
 Day 1 (2월 9일): 하루 요약 제목

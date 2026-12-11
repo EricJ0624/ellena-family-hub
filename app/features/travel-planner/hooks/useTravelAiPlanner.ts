@@ -142,9 +142,9 @@ export function aiTravelPlanToImportItems(plan: AiTravelPlan): ParsedImportItem[
 
 function buildTravelPrompt(
   draft: TravelAiDraft,
-  options: { theme: string; notes: string; isKorean: boolean },
+  options: { theme: string; notes: string; isKorean: boolean; outputLanguage?: string },
 ): { systemPrompt: string; userPrompt: string } {
-  const { theme, notes, isKorean } = options;
+  const { theme, notes, isKorean, outputLanguage } = options;
 
   const schema = `{
   "itineraries": [{ "day_date": "YYYY-MM-DD", "title": "장소/일정명", "description": "설명(선택)", "start_time": "HH:MM(선택)", "end_time": "HH:MM(선택)" }],
@@ -164,17 +164,29 @@ ${schema}
 - All dates within trip duration.
 - Return ONLY valid JSON.`;
 
-  const tripLines = [
-    draft.title ? `여행 제목: ${draft.title}` : null,
-    draft.destination ? `목적지: ${draft.destination}` : null,
-    `여행 기간: ${draft.start_date} ~ ${draft.end_date}`,
-    theme ? `여행 테마: ${theme}` : null,
-    notes ? `요청 사항: ${notes}` : null,
-  ].filter(Boolean).join('\n');
+  const tripLines = isKorean
+    ? [
+        draft.title ? `여행 제목: ${draft.title}` : null,
+        draft.destination ? `목적지: ${draft.destination}` : null,
+        `여행 기간: ${draft.start_date} ~ ${draft.end_date}`,
+        theme ? `여행 테마: ${theme}` : null,
+        notes ? `요청 사항: ${notes}` : null,
+      ].filter(Boolean).join('\n')
+    : [
+        draft.title ? `Title: ${draft.title}` : null,
+        draft.destination ? `Destination: ${draft.destination}` : null,
+        `Dates: ${draft.start_date} ~ ${draft.end_date}`,
+        theme ? `Theme: ${theme}` : null,
+        notes ? `Requests: ${notes}` : null,
+      ].filter(Boolean).join('\n');
+
+  const languageHint = outputLanguage
+    ? `\nWrite place names, titles, and descriptions in ${outputLanguage}.`
+    : '';
 
   const userPrompt = isKorean
     ? `다음 여행 정보를 바탕으로 상세한 여행 계획을 JSON으로 작성해 주세요.\n\n${tripLines}\n\n주의: 반드시 JSON만 반환하세요.`
-    : `Create a detailed travel plan in JSON.\n\n${tripLines}\n\nIMPORTANT: Return ONLY valid JSON.`;
+    : `Create a detailed travel plan in JSON.\n\n${tripLines}${languageHint}\n\nIMPORTANT: Return ONLY valid JSON.`;
 
   return { systemPrompt, userPrompt };
 }
@@ -228,19 +240,32 @@ export function useTravelAiPlanner({ userId, hasApiKeyRevision = 0 }: UseTravelA
   const generate = useCallback(
     async (
       draft: TravelAiDraft,
-      options: { theme: string; notes: string; isKorean: boolean },
+      options: {
+        theme: string;
+        notes: string;
+        isKorean: boolean;
+        outputLanguage?: string;
+        messages?: {
+          needKey: string;
+          needDates: string;
+          needDestination: string;
+          parseFailed: string;
+          requestFailed: string;
+        };
+      },
     ): Promise<AiTravelPlan | null> => {
       const currentKeyInfo = getStoredAiKey(userId);
+      const messages = options.messages;
       if (!currentKeyInfo) {
-        setError('API 키가 필요합니다. 계정 설정에서 API 키를 등록해 주세요.');
+        setError(messages?.needKey ?? 'API 키가 필요합니다. 계정 설정에서 API 키를 등록해 주세요.');
         return null;
       }
       if (!draft.start_date || !draft.end_date) {
-        setError('여행 시작일·종료일을 입력해 주세요.');
+        setError(messages?.needDates ?? '여행 시작일·종료일을 입력해 주세요.');
         return null;
       }
       if (!draft.destination.trim()) {
-        setError('목적지를 입력해 주세요.');
+        setError(messages?.needDestination ?? '목적지를 입력해 주세요.');
         return null;
       }
 
@@ -277,10 +302,10 @@ export function useTravelAiPlanner({ userId, hasApiKeyRevision = 0 }: UseTravelA
           setPlan(parsed);
           return parsed;
         }
-        setError('AI 응답을 JSON으로 파싱하지 못했습니다. 다시 시도해 주세요.');
+        setError(messages?.parseFailed ?? 'AI 응답을 JSON으로 파싱하지 못했습니다. 다시 시도해 주세요.');
         return null;
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'AI 응답을 받지 못했습니다.');
+        setError(err instanceof Error ? err.message : (messages?.requestFailed ?? 'AI 응답을 받지 못했습니다.'));
         return null;
       } finally {
         setGenerating(false);
