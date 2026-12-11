@@ -29,6 +29,10 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
+function isNotAllowed(err: unknown): boolean {
+  return err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+}
+
 function safeTitle(raw: string): string {
   const cleaned = raw
     .replace(/https?:\/\/\S+/gi, '')
@@ -47,6 +51,20 @@ function safeText(raw: string): string {
     .slice(0, 3500);
 }
 
+/** 공유 글에 넣을 수 있는 구글 맵 보기 주소. API 키·Static Maps URL은 넣지 않는다. */
+export function isGoogleMapsViewUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.replace(/^www\./, '');
+    if (host === 'google.com' && parsed.pathname.startsWith('/maps')) return true;
+    if (host === 'maps.google.com') return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function downloadFile(file: File) {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
@@ -63,37 +81,60 @@ export async function shareResult(opts: {
   title: string;
   text?: string;
   files?: File[];
-}): Promise<'shared' | 'copied' | 'downloaded' | 'cancelled'> {
+  /** 저장된 좌표/주소의 구글 맵 보기 주소. 검증된 경우만 글 끝에 붙인다. */
+  mapUrl?: string | null;
+  /** false면 공유 시트를 못 열 때 파일을 저장하지 않는다. 기본은 저장. */
+  saveFile?: boolean;
+  /** true면 파일과 글을 같이 넘기기를 먼저 시도한다. */
+  preferCaption?: boolean;
+}): Promise<'shared' | 'copied' | 'downloaded' | 'cancelled' | 'needs-gesture'> {
   const title = safeTitle(opts.title);
-  const text = safeText(opts.text ?? '');
+  const body = safeText(opts.text ?? '');
+  const mapUrl = opts.mapUrl && isGoogleMapsViewUrl(opts.mapUrl) ? opts.mapUrl.trim() : '';
+  const text = [body, mapUrl].filter(Boolean).join('\n').slice(0, 3500);
   const files = (opts.files ?? []).filter((file) => file.size > 0).slice(0, MAX_FILES);
+  const saveFile = opts.saveFile !== false;
+  const canShareFn = typeof navigator.canShare === 'function' ? navigator.canShare.bind(navigator) : null;
+  const hasShare = typeof navigator.share === 'function';
 
-  if (files.length > 0 && typeof navigator.share === 'function') {
-    let count = files.length;
-    while (count >= 1) {
-      const batch = files.slice(0, count);
-      const payload: ShareData = { title, files: batch };
-      if (text) payload.text = text;
-      const canTry =
-        typeof navigator.canShare !== 'function' ? count === files.length : navigator.canShare(payload);
-      if (!canTry) {
-        count = Math.floor(count / 2);
-        continue;
-      }
+  if (files.length > 0 && hasShare) {
+    const payloads: ShareData[] = [];
+    if (opts.preferCaption && text) payloads.push({ title, text, files });
+    payloads.push({ title, files });
+    if (!opts.preferCaption && text) payloads.push({ title, text, files });
+    let blocked = false;
+    let attempted = false;
+    for (const payload of payloads) {
+      if (canShareFn && !canShareFn(payload)) continue;
+      attempted = true;
       try {
         await navigator.share(payload);
         return 'shared';
       } catch (err) {
         if (isAbort(err)) return 'cancelled';
-        break;
+        if (isNotAllowed(err)) {
+          blocked = true;
+          continue;
+        }
       }
     }
+    if (!attempted) {
+      try {
+        await navigator.share({ title, files });
+        return 'shared';
+      } catch (err) {
+        if (isAbort(err)) return 'cancelled';
+        if (isNotAllowed(err)) blocked = true;
+      }
+    }
+    if (blocked) return 'needs-gesture';
   }
 
-  if (files.length > 0) {
+  if (files.length > 0 && saveFile) {
     for (const file of files) downloadFile(file);
     return 'downloaded';
   }
+  if (files.length > 0 && hasShare) return 'needs-gesture';
 
   if (text && typeof navigator.share === 'function') {
     try {
