@@ -60,12 +60,22 @@ export async function GET(request: NextRequest) {
   const plan = planResult.data;
   const subscription = subscriptionResult.data;
 
-  const [beta, requestingUserIsAdmin] = await Promise.all([
+  const [beta, requestingUserIsAdmin, ownerRedemption] = await Promise.all([
     getAppBetaQualification(group.app_id, group.owner_id),
     isSystemAdmin(authResult.user.id),
+    // 소유자가 동일 앱에서 다른 그룹에 이미 프로모를 사용했는지 확인
+    supabase
+      .from('billing_promo_redemptions')
+      .select('group_id')
+      .eq('app_id', group.app_id)
+      .eq('user_id', group.owner_id)
+      .maybeSingle(),
   ]);
   // 시스템 관리자는 결제 없이 이용하므로 할인 대상이 아님
-  const betaOwnerQualified = beta.qualified && !requestingUserIsAdmin;
+  // 소유자가 같은 앱의 다른 그룹에서 이미 할인을 사용한 경우 대상 아님 (소유권 이양 후 신규 그룹 생성 케이스)
+  const ownerAlreadyRedeemedElsewhere =
+    ownerRedemption.data != null && ownerRedemption.data.group_id !== groupId;
+  const betaOwnerQualified = beta.qualified && !requestingUserIsAdmin && !ownerAlreadyRedeemedElsewhere;
   const betaPeriodEnabled = plan?.beta_period_enabled !== false;
   const allowedSeats =
     override.billingComp && override.compSeats
