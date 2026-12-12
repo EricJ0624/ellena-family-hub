@@ -37,6 +37,7 @@ import { DiaryPhotoCollage } from './DiaryPhotoCollage';
 import { DiaryPhotoFocusModal } from './DiaryPhotoFocusModal';
 import { DiaryPhotoGalleryModal } from './DiaryPhotoGalleryModal';
 import { DiaryPlaceMapPreview } from './DiaryPlaceMapPreview';
+import { FamilyLogShareMapImage } from '@/app/features/family-log/components/FamilyLogShareMapImage';
 import { FieldTrackRouteMap } from '@/app/features/travel-planner/components/FieldTrackRouteMap';
 import { FamilyAlbumPickerModal } from './FamilyAlbumPickerModal';
 import { useGroup } from '@/app/contexts/GroupContext';
@@ -1129,12 +1130,7 @@ export function DiaryEntryCard({
               </div>
               {viewMap ? (
                 shareCapture && shareMapSrc ? (
-                  <img
-                    src={shareMapSrc}
-                    alt=""
-                    draggable={false}
-                    className="h-36 w-full shrink-0 rounded-md border border-slate-200 object-cover"
-                  />
+                  <FamilyLogShareMapImage src={shareMapSrc} />
                 ) : shareCapture ? null : routeTrackId ? (
                   <FieldTrackRouteMap groupId={groupId} trackId={routeTrackId} />
                 ) : (

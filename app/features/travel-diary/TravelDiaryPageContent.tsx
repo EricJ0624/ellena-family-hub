@@ -38,7 +38,6 @@ import { captureElementToJpeg, waitForElementImages } from '@/lib/share/capture-
 import { shareButtonLabel, shareResult } from '@/lib/share/share-result';
 import {
   buildSharePlaceStaticMapUrl,
-  buildShareQueryStaticMapUrl,
   buildShareRouteStaticMapUrl,
   fetchShareStaticMapBlobUrl,
 } from '@/lib/share/share-static-map';
@@ -49,7 +48,40 @@ const VIEW_MODE_KEY = 'ellena-travel-diary-view';
 
 type ShareParts = { photos: boolean; map: boolean; receipts: boolean; amount: boolean };
 
-const SHARE_PARTS_ALL: ShareParts = { photos: true, map: true, receipts: true, amount: true };
+const SHARE_PARTS_DEFAULT: ShareParts = { photos: true, map: false, receipts: false, amount: true };
+
+function expenseForDiarySlot(
+  slot: DiaryTimelineSlot,
+  feedbackBySource: Map<string, TravelPlaceFeedback>,
+  expenses: TravelExpense[],
+  expenseBySource: Map<string, TravelExpense>,
+): TravelExpense | null {
+  const fb =
+    slot.source_kind && slot.source_id
+      ? feedbackBySource.get(`${slot.source_kind}:${slot.source_id}`) ?? null
+      : null;
+  return (
+    (fb?.travel_expense_id ? expenses.find((item) => item.id === fb.travel_expense_id) ?? null : null) ??
+    (slot.source_kind && slot.source_id
+      ? expenseBySource.get(`${slot.source_kind}:${slot.source_id}`) ?? null
+      : null)
+  );
+}
+
+function slotHasDiaryExpense(expense: TravelExpense | null): boolean {
+  const amount = Number(expense?.amount);
+  return Number.isFinite(amount) && amount > 0;
+}
+
+function slotCanShareDiaryMap(slot: DiaryTimelineSlot): boolean {
+  if (!parseShowMap(slot.entry?.show_map)) return false;
+  const lat = Number(slot.latitude);
+  const lng = Number(slot.longitude);
+  if (slot.latitude != null && slot.longitude != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    return true;
+  }
+  return slot.field_record_kind === 'route' && Boolean(slot.field_track_id);
+}
 
 function ShareOption({
   label,
@@ -153,7 +185,9 @@ export function TravelDiaryPageContent({
   const [shareMapBlobs, setShareMapBlobs] = useState<Record<string, string>>({});
   const [shareReady, setShareReady] = useState(false);
   const [shareTargets, setShareTargets] = useState<DiaryTimelineSlot[] | null>(null);
-  const [shareInclude, setShareInclude] = useState<ShareParts>(SHARE_PARTS_ALL);
+  const [shareSingle, setShareSingle] = useState(false);
+  const [shareInclude, setShareInclude] = useState<ShareParts>(SHARE_PARTS_DEFAULT);
+  const [shareReceiptExpenseIds, setShareReceiptExpenseIds] = useState<Set<string>>(() => new Set());
   const shareFilesRef = useRef<File[] | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingTitle, setEditingTitle] = useState(false);
@@ -323,7 +357,7 @@ export function TravelDiaryPageContent({
     });
 
   const captureVisibleSlots = useCallback(
-    async (slots: DiaryTimelineSlot[], parts: ShareParts) => {
+    async (slots: DiaryTimelineSlot[], parts: ShareParts, single: boolean) => {
       if (!trip || shareBusy || slots.length === 0) return;
       setShareBusy(true);
       setShareError(null);
@@ -334,7 +368,7 @@ export function TravelDiaryPageContent({
         const captured: File[] = [];
         for (const slot of slots) {
           let mapBlob: string | null = null;
-          if (parts.map && parseShowMap(slot.entry?.show_map)) {
+          if (single && parts.map && parseShowMap(slot.entry?.show_map)) {
             const mapUrls: string[] = [];
             if (slot.field_record_kind === 'route' && slot.field_track_id && currentGroupId) {
               try {
@@ -360,13 +394,6 @@ export function TravelDiaryPageContent({
               });
               if (placeUrl) mapUrls.push(placeUrl);
             }
-            const queryUrl = buildShareQueryStaticMapUrl(
-              [slot.title, slot.address]
-                .map((part) => (part ?? '').trim())
-                .filter(Boolean)
-                .join(', '),
-            );
-            if (queryUrl) mapUrls.push(queryUrl);
             for (const mapUrl of mapUrls) {
               mapBlob = await fetchShareStaticMapBlobUrl(mapUrl);
               if (mapBlob) {
@@ -415,12 +442,14 @@ export function TravelDiaryPageContent({
     [t, trip, shareBusy, currentGroupId],
   );
 
-  const openShare = (slots: DiaryTimelineSlot[]) => {
+  const openShare = (slots: DiaryTimelineSlot[], single: boolean) => {
     if (shareBusy || slots.length === 0) return;
     shareFilesRef.current = null;
     setShareReady(false);
     setShareError(null);
-    setShareInclude(SHARE_PARTS_ALL);
+    setShareInclude(SHARE_PARTS_DEFAULT);
+    setShareReceiptExpenseIds(new Set());
+    setShareSingle(single);
     setShareTargets(slots);
   };
 
@@ -428,6 +457,7 @@ export function TravelDiaryPageContent({
     if (shareBusy) return;
     shareFilesRef.current = null;
     setShareReady(false);
+    setShareSingle(false);
     setShareTargets(null);
   };
 
@@ -444,7 +474,7 @@ export function TravelDiaryPageContent({
     try {
       const batch = files.slice(0, SHARE_BATCH);
       const rest = files.slice(SHARE_BATCH);
-      const oneCard = shareTargets?.length === 1 ? shareTargets[0] : null;
+      const oneCard = shareSingle && shareTargets?.length === 1 ? shareTargets[0] : null;
       const mapUrl =
         oneCard && shareInclude.map && parseShowMap(oneCard.entry?.show_map)
           ? buildGoogleMapsViewUrl({
@@ -514,6 +544,34 @@ export function TravelDiaryPageContent({
     }
     return m;
   }, [expenses]);
+
+  useEffect(() => {
+    if (!shareTargets || !currentGroupId) return;
+    const expenseIds = [
+      ...new Set(
+        shareTargets
+          .map((slot) => expenseForDiarySlot(slot, feedbackBySource, expenses, expenseBySource)?.id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (expenseIds.length === 0) return;
+    let cancelled = false;
+    void listAttachments({
+      groupId: currentGroupId,
+      entityType: 'travel_expense',
+      entityIds: expenseIds,
+    })
+      .then((rows) => {
+        if (cancelled) return;
+        setShareReceiptExpenseIds(new Set(rows.map((row) => row.entity_id)));
+      })
+      .catch(() => {
+        if (!cancelled) setShareReceiptExpenseIds(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shareTargets, currentGroupId, feedbackBySource, expenses, expenseBySource]);
 
   const tripCurrency = (trip?.currency || 'KRW').trim().toUpperCase() || 'KRW';
   const moneyLocale = intlLocaleForLang(lang);
@@ -843,13 +901,7 @@ export function TravelDiaryPageContent({
       slot.source_kind && slot.source_id
         ? feedbackBySource.get(`${slot.source_kind}:${slot.source_id}`) ?? null
         : null;
-    const linkedExpense =
-      (fb?.travel_expense_id
-        ? expenses.find((e) => e.id === fb.travel_expense_id) ?? null
-        : null) ??
-      (slot.source_kind && slot.source_id
-        ? expenseBySource.get(`${slot.source_kind}:${slot.source_id}`) ?? null
-        : null);
+    const linkedExpense = expenseForDiarySlot(slot, feedbackBySource, expenses, expenseBySource);
     return (
       <DiaryEntryCard
         key={slot.key}
@@ -867,7 +919,7 @@ export function TravelDiaryPageContent({
           cardRefs.current[slot.key] = el;
         }}
         onShare={() => {
-          openShare([slot]);
+          openShare([slot], true);
         }}
         tripCurrency={tripCurrency}
         moneyLocale={moneyLocale}
@@ -1136,7 +1188,7 @@ export function TravelDiaryPageContent({
             <button
               type="button"
               onClick={() => {
-                openShare(timelineSlots);
+                openShare(timelineSlots, false);
               }}
               disabled={shareBusy}
               className={[
@@ -1451,30 +1503,51 @@ export function TravelDiaryPageContent({
           >
             <p className="m-0 text-sm font-medium text-slate-800">{t('share_pick')}</p>
             <div className="mt-3 flex flex-col gap-2">
-              <ShareOption
-                label={t('photos_label')}
-                checked={shareInclude.photos}
-                disabled={shareBusy}
-                onChange={(next) => toggleSharePart('photos', next)}
-              />
-              <ShareOption
-                label={t('map_label')}
-                checked={shareInclude.map}
-                disabled={shareBusy}
-                onChange={(next) => toggleSharePart('map', next)}
-              />
-              <ShareOption
-                label={t('receipt_label')}
-                checked={shareInclude.receipts}
-                disabled={shareBusy}
-                onChange={(next) => toggleSharePart('receipts', next)}
-              />
-              <ShareOption
-                label={t('expense_label')}
-                checked={shareInclude.amount}
-                disabled={shareBusy}
-                onChange={(next) => toggleSharePart('amount', next)}
-              />
+              {shareTargets.some((slot) => {
+                const id = slot.entry?.id;
+                return Boolean(id && (entryPhotos?.get(id) ?? []).length > 0);
+              }) ? (
+                <ShareOption
+                  label={t('photos_label')}
+                  checked={shareInclude.photos}
+                  disabled={shareBusy}
+                  onChange={(next) => toggleSharePart('photos', next)}
+                />
+              ) : null}
+              {shareTargets.some((slot) =>
+                slotHasDiaryExpense(
+                  expenseForDiarySlot(slot, feedbackBySource, expenses, expenseBySource),
+                ),
+              ) ? (
+                <ShareOption
+                  label={t('expense_label')}
+                  checked={shareInclude.amount}
+                  disabled={shareBusy}
+                  onChange={(next) => toggleSharePart('amount', next)}
+                />
+              ) : null}
+              {shareTargets.some((slot) => {
+                const id = expenseForDiarySlot(slot, feedbackBySource, expenses, expenseBySource)?.id;
+                return Boolean(id && shareReceiptExpenseIds.has(id));
+              }) ? (
+                <ShareOption
+                  label={t('receipt_label')}
+                  checked={shareInclude.receipts}
+                  disabled={shareBusy}
+                  onChange={(next) => toggleSharePart('receipts', next)}
+                />
+              ) : null}
+              {shareSingle && shareTargets.some((slot) => slotCanShareDiaryMap(slot)) ? (
+                <ShareOption
+                  label={t('map_label')}
+                  checked={shareInclude.map}
+                  disabled={shareBusy}
+                  onChange={(next) => {
+                    if (next && !window.confirm(t('share_map_confirm'))) return;
+                    toggleSharePart('map', next);
+                  }}
+                />
+              ) : null}
             </div>
             <button
               type="button"
@@ -1486,7 +1559,7 @@ export function TravelDiaryPageContent({
                   return;
                 }
                 void (async () => {
-                  await captureVisibleSlots(shareTargets, shareInclude);
+                  await captureVisibleSlots(shareTargets, shareInclude, shareSingle);
                   if (oneCard) await sendPreparedShare();
                 })();
               }}

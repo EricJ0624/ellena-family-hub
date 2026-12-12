@@ -37,6 +37,7 @@ export type FamilyLogLabels = {
   expense: string;
   receipt: string;
   mapLabel: string;
+  shareMapConfirm: string;
   mapAdd: string;
   mapRemove: string;
   placeMap: string;
@@ -104,6 +105,7 @@ const ko: FamilyLogLabels = {
   expense: '경비',
   receipt: '영수증',
   mapLabel: '지도',
+  shareMapConfirm: '해당 위치를 공유하시겠습니까?',
   mapAdd: '지도 넣기',
   mapRemove: '지도 빼기',
   placeMap: '내 위치 지도',
@@ -171,6 +173,7 @@ const en: FamilyLogLabels = {
   expense: 'Expense',
   receipt: 'Receipt',
   mapLabel: 'Map',
+  shareMapConfirm: 'Share this location?',
   mapAdd: 'Add map',
   mapRemove: 'Remove map',
   placeMap: 'My location map',
@@ -213,6 +216,7 @@ const ja: FamilyLogLabels = {
   expense: '費用',
   receipt: 'レシート',
   mapLabel: '地図',
+  shareMapConfirm: 'この場所を共有しますか？',
   mapAdd: '地図を入れる',
   mapRemove: '地図を外す',
   placeMap: '現在地の地図',
@@ -280,6 +284,7 @@ const zhCN: FamilyLogLabels = {
   expense: '花费',
   receipt: '收据',
   mapLabel: '地图',
+  shareMapConfirm: '要共享该位置吗？',
   mapAdd: '加入地图',
   mapRemove: '移除地图',
   placeMap: '我的位置地图',
@@ -346,6 +351,7 @@ const zhTW: FamilyLogLabels = {
   expense: '花費',
   receipt: '收據',
   mapLabel: '地圖',
+  shareMapConfirm: '要分享這個位置嗎？',
   mapAdd: '加入地圖',
   mapRemove: '移除地圖',
   placeMap: '我的位置地圖',
@@ -409,6 +415,7 @@ const es: FamilyLogLabels = {
   expense: 'Gasto',
   receipt: 'Recibo',
   mapLabel: 'Mapa',
+  shareMapConfirm: '¿Compartir esta ubicación?',
   mapAdd: 'Añadir mapa',
   mapRemove: 'Quitar mapa',
   placeMap: 'Mapa de mi ubicación',
@@ -476,6 +483,7 @@ const fr: FamilyLogLabels = {
   expense: 'Dépense',
   receipt: 'Reçu',
   mapLabel: 'Carte',
+  shareMapConfirm: 'Partager cet emplacement ?',
   mapAdd: 'Ajouter la carte',
   mapRemove: 'Retirer la carte',
   placeMap: 'Carte de ma position',
@@ -543,6 +551,7 @@ const de: FamilyLogLabels = {
   expense: 'Ausgabe',
   receipt: 'Beleg',
   mapLabel: 'Karte',
+  shareMapConfirm: 'Diesen Ort teilen?',
   mapAdd: 'Karte hinzufügen',
   mapRemove: 'Karte entfernen',
   placeMap: 'Karte meines Standorts',
@@ -610,6 +619,7 @@ const it: FamilyLogLabels = {
   expense: 'Spesa',
   receipt: 'Scontrino',
   mapLabel: 'Mappa',
+  shareMapConfirm: 'Condividere questa posizione?',
   mapAdd: 'Aggiungi mappa',
   mapRemove: 'Rimuovi mappa',
   placeMap: 'Mappa della mia posizione',
@@ -677,6 +687,7 @@ const pt: FamilyLogLabels = {
   expense: 'Despesa',
   receipt: 'Recibo',
   mapLabel: 'Mapa',
+  shareMapConfirm: 'Compartilhar este local?',
   mapAdd: 'Adicionar mapa',
   mapRemove: 'Remover mapa',
   placeMap: 'Mapa da minha localização',

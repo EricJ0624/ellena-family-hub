@@ -44,16 +44,6 @@ export function buildSharePlaceStaticMapUrl(point: ShareMapPoint): string | null
   return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
 }
 
-/** 좌표가 없을 때 장소 이름·주소로 정적 지도를 만든다. */
-export function buildShareQueryStaticMapUrl(query: string): string | null {
-  const q = query.trim();
-  const params = staticMapParams('15');
-  if (!q || !params) return null;
-  params.set('center', q);
-  params.append('markers', q);
-  return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
-}
-
 export function buildShareRouteStaticMapUrl(points: ShareMapPoint[]): string | null {
   const params = staticMapParams(null);
   if (!params) return null;

@@ -123,6 +123,8 @@ export function FamilyLogCardView({
   const showPlaceMap = card.show_map !== false && canShowDiaryPlaceMap(place);
   const showRouteMap = card.show_map !== false && routePoints.length > 0;
   const displayMap = showPlaceMap || showRouteMap;
+  const canShareStaticMap =
+    displayMap && ((place.latitude != null && place.longitude != null) || routePoints.length > 0);
   const hasAmount = card.amount != null && card.amount > 0;
   const paintPhotos = !capturing || optPhotos;
   const paintMap = !capturing || optMap;
@@ -212,8 +214,8 @@ export function FamilyLogCardView({
 
   const openSharePicker = () => {
     setOptPhotos(photos.length > 0);
-    setOptMap(displayMap);
-    setOptReceipts(receipts.length > 0);
+    setOptMap(false);
+    setOptReceipts(false);
     setOptAmount(hasAmount);
     setReadyShare(null);
     setShareOpen(true);
@@ -505,13 +507,13 @@ export function FamilyLogCardView({
                   }}
                 />
               ) : null}
-              {displayMap ? (
+              {hasAmount ? (
                 <ShareOption
-                  label={labels.mapLabel}
-                  checked={optMap}
+                  label={labels.expense}
+                  checked={optAmount}
                   onChange={(next) => {
                     setReadyShare(null);
-                    setOptMap(next);
+                    setOptAmount(next);
                   }}
                 />
               ) : null}
@@ -525,13 +527,14 @@ export function FamilyLogCardView({
                   }}
                 />
               ) : null}
-              {hasAmount ? (
+              {canShareStaticMap ? (
                 <ShareOption
-                  label={labels.expense}
-                  checked={optAmount}
+                  label={labels.mapLabel}
+                  checked={optMap}
                   onChange={(next) => {
+                    if (next && !window.confirm(labels.shareMapConfirm)) return;
                     setReadyShare(null);
-                    setOptAmount(next);
+                    setOptMap(next);
                   }}
                 />
               ) : null}

@@ -68,6 +68,7 @@ export type TravelDiaryTranslations = {
   photo_focus_confirm: string;
   photo_focus_skip: string;
   map_label: string;
+  share_map_confirm: string;
   map_add: string;
   map_remove: string;
   hide: string;
@@ -154,6 +155,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: '적용',
     photo_focus_skip: '그냥 두기',
     map_label: '지도',
+    share_map_confirm: '해당 위치를 공유하시겠습니까?',
     map_add: '지도 넣기',
     map_remove: '지도 빼기',
     hide: '삭제',
@@ -239,6 +241,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: 'Apply',
     photo_focus_skip: 'Skip',
     map_label: 'Map',
+    share_map_confirm: 'Share this location?',
     map_add: 'Add map',
     map_remove: 'Remove map',
     hide: 'Remove',
@@ -324,6 +327,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: '適用',
     photo_focus_skip: 'スキップ',
     map_label: '地図',
+    share_map_confirm: 'この場所を共有しますか？',
     map_add: '地図を入れる',
     map_remove: '地図を外す',
     hide: '削除',
@@ -408,6 +412,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: '应用',
     photo_focus_skip: '跳过',
     map_label: '地图',
+    share_map_confirm: '要共享该位置吗？',
     map_add: '加入地图',
     map_remove: '移除地图',
     hide: '删除',
@@ -492,6 +497,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: '套用',
     photo_focus_skip: '略過',
     map_label: '地圖',
+    share_map_confirm: '要分享這個位置嗎？',
     map_add: '加入地圖',
     map_remove: '移除地圖',
     hide: '刪除',
@@ -576,6 +582,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: 'Aplicar',
     photo_focus_skip: 'Omitir',
     map_label: 'Mapa',
+    share_map_confirm: '¿Compartir esta ubicación?',
     map_add: 'Añadir mapa',
     map_remove: 'Quitar mapa',
     hide: 'Quitar',
@@ -661,6 +668,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: 'Appliquer',
     photo_focus_skip: 'Passer',
     map_label: 'Carte',
+    share_map_confirm: 'Partager cet emplacement ?',
     map_add: 'Ajouter la carte',
     map_remove: 'Retirer la carte',
     hide: 'Retirer',
@@ -746,6 +754,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: 'Übernehmen',
     photo_focus_skip: 'Überspringen',
     map_label: 'Karte',
+    share_map_confirm: 'Diesen Ort teilen?',
     map_add: 'Karte hinzufügen',
     map_remove: 'Karte entfernen',
     hide: 'Entfernen',
@@ -831,6 +840,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: 'Applica',
     photo_focus_skip: 'Salta',
     map_label: 'Mappa',
+    share_map_confirm: 'Condividere questa posizione?',
     map_add: 'Aggiungi mappa',
     map_remove: 'Rimuovi mappa',
     hide: 'Rimuovi',
@@ -916,6 +926,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     photo_focus_confirm: 'Aplicar',
     photo_focus_skip: 'Ignorar',
     map_label: 'Mapa',
+    share_map_confirm: 'Compartilhar este local?',
     map_add: 'Adicionar mapa',
     map_remove: 'Remover mapa',
     hide: 'Remover',
