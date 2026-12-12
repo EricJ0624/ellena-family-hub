@@ -2,21 +2,24 @@
 
 import html2canvas from 'html2canvas-pro';
 
+function waitImage(img: HTMLImageElement, ms = 4000): Promise<void> {
+  if (img.complete) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      img.removeEventListener('load', done);
+      img.removeEventListener('error', done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, ms);
+    img.addEventListener('load', done);
+    img.addEventListener('error', done);
+  });
+}
+
 export async function waitForElementImages(root: HTMLElement): Promise<void> {
   const images = Array.from(root.querySelectorAll('img'));
-  await Promise.all(
-    images.map(async (img) => {
-      if (img.complete && img.naturalWidth > 0) return;
-      try {
-        await img.decode();
-      } catch {
-        await new Promise<void>((resolve) => {
-          img.addEventListener('load', () => resolve(), { once: true });
-          img.addEventListener('error', () => resolve(), { once: true });
-        });
-      }
-    }),
-  );
+  await Promise.all(images.map((img) => waitImage(img)));
 }
 
 async function withQuietColorParse<T>(run: () => Promise<T>): Promise<T> {

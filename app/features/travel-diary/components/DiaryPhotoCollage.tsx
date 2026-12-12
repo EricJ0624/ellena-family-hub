@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { UploadedAttachment } from '@/lib/feature-attachments-client';
 import type { DiaryCollageStyle, PhotoFocusMap } from '@/lib/modules/travel-planner/diary-collage';
 import { COLLAGE_SLOT_COUNT, objectPositionCss } from '@/lib/modules/travel-planner/diary-collage';
@@ -78,6 +78,31 @@ function photoSrc(attachment: UploadedAttachment): string {
   return attachment.thumbnail_url || attachment.image_url || '';
 }
 
+function CollagePhoto({
+  attachment,
+  photoFocus,
+  className,
+}: {
+  attachment: UploadedAttachment;
+  photoFocus?: PhotoFocusMap;
+  className: string;
+}) {
+  const [src, setSrc] = useState(() => photoSrc(attachment));
+  return (
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      className={className}
+      style={{ objectPosition: objectPositionCss(photoFocus?.[attachment.id]) }}
+      onError={() => {
+        const full = attachment.image_url;
+        if (full && src !== full) setSrc(full);
+      }}
+    />
+  );
+}
+
 function isScatteredCount(count: number): count is 1 | 2 | 3 | 6 {
   return count === 1 || count === 2 || count === 3 || count === 6;
 }
@@ -140,23 +165,11 @@ export function DiaryPhotoCollage({
   const frameFor = (attachment: UploadedAttachment) =>
     isPostal ? (
       <div className="h-full w-full bg-white p-[4px] pb-5 shadow-[0_4px_10px_rgba(30,27,75,0.1)]">
-        <img
-          src={photoSrc(attachment)}
-          alt=""
-          draggable={false}
-          className="h-full w-full object-cover"
-          style={{ objectPosition: objectPositionCss(photoFocus?.[attachment.id]) }}
-        />
+        <CollagePhoto attachment={attachment} photoFocus={photoFocus} className="h-full w-full object-cover" />
       </div>
     ) : (
       <div className="h-full w-full overflow-hidden rounded-[2px] bg-zinc-950 p-[3px] shadow-[0_4px_10px_rgba(15,23,42,0.16)]">
-        <img
-          src={photoSrc(attachment)}
-          alt=""
-          draggable={false}
-          className="h-full w-full object-cover"
-          style={{ objectPosition: objectPositionCss(photoFocus?.[attachment.id]) }}
-        />
+        <CollagePhoto attachment={attachment} photoFocus={photoFocus} className="h-full w-full object-cover" />
       </div>
     );
 

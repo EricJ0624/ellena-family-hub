@@ -125,6 +125,8 @@ export function TravelDiaryPageContent({
   const [hidingAll, setHidingAll] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareCapturing, setShareCapturing] = useState(false);
+  const [shareCaptureDate, setShareCaptureDate] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [shareMapBlobs, setShareMapBlobs] = useState<Record<string, string>>({});
   const [shareFiles, setShareFiles] = useState<File[] | null>(null);
   const [shareReady, setShareReady] = useState(false);
@@ -295,10 +297,9 @@ export function TravelDiaryPageContent({
   const shareDiary = useCallback(async () => {
     if (!trip || shareBusy) return;
     setShareBusy(true);
+    setShareError(null);
     const createdBlobs: string[] = [];
-    const inflight: Promise<unknown>[] = [];
     const raceTimeout = <T,>(work: Promise<T>, ms: number) => {
-      inflight.push(work);
       return new Promise<T | null>((resolve) => {
         const timer = window.setTimeout(() => resolve(null), ms);
         void work.then(
@@ -349,51 +350,38 @@ export function TravelDiaryPageContent({
             createdBlobs.push(blob);
           }),
         );
-        const mountCapture = async () => {
+        const mountCapture = async (date: string) => {
           dayCaptureRefs.current = {};
           flushSync(() => {
             setShareMapBlobs(blobs);
+            setShareCaptureDate(date);
             setShareCapturing(true);
           });
           await waitFrames();
         };
-        await mountCapture();
         const captured: File[] = [];
-        let incomplete = false;
         for (const day of days) {
           let file: File | null = null;
           for (let attempt = 0; attempt < 3 && !file; attempt += 1) {
-            if (attempt > 0) {
-              flushSync(() => setShareCapturing(false));
-              await mountCapture();
-            }
+            await mountCapture(day.date);
             const el = dayCaptureRefs.current[day.date];
-            if (!el) {
-              await waitFrames();
-              continue;
-            }
+            if (!el) continue;
             file = await raceTimeout(captureElementToJpeg(el, `${trip.title}-${day.date}`), 25000);
           }
-          if (!file) {
-            incomplete = true;
-            break;
-          }
+          flushSync(() => setShareCapturing(false));
+          if (!file) break;
           captured.push(file);
         }
         flushSync(() => {
           setShareCapturing(false);
+          setShareCaptureDate(null);
           setShareMapBlobs({});
         });
-        if (incomplete || captured.length !== days.length) return;
+        if (captured.length !== days.length) {
+          setShareError(t('share_failed'));
+          return;
+        }
         files = captured;
-        await Promise.race([
-          Promise.allSettled(inflight),
-          new Promise<void>((resolve) => {
-            window.setTimeout(resolve, 30000);
-          }),
-        ]);
-        createdBlobs.forEach((url) => URL.revokeObjectURL(url));
-        createdBlobs.length = 0;
       }
       if (!files.length) return;
       setShareFiles(files);
@@ -405,7 +393,7 @@ export function TravelDiaryPageContent({
       createdBlobs.forEach((url) => URL.revokeObjectURL(url));
       setShareBusy(false);
     }
-  }, [trip, shareBusy, shareFiles, timelineSlots]);
+  }, [t, trip, shareBusy, shareFiles, timelineSlots]);
 
   const sendPreparedShare = async () => {
     const files = shareFilesRef.current;
@@ -1105,6 +1093,7 @@ export function TravelDiaryPageContent({
               {shareBusy ? t('loading') : shareButtonLabel(lang)}
             </button>
           ) : null}
+          {shareError ? <p className="m-0 w-full text-xs text-red-600">{shareError}</p> : null}
           {canWrite ? (
             <button
               type="button"
@@ -1424,7 +1413,9 @@ export function TravelDiaryPageContent({
       {shareCapturing && typeof document !== 'undefined'
         ? createPortal(
             <div className="pointer-events-none fixed left-[-12000px] top-0 z-[-1] w-[420px] bg-white p-3">
-              {groupDiarySlotsByDay(timelineSlots).map((day) => (
+              {groupDiarySlotsByDay(timelineSlots)
+                .filter((day) => day.date === shareCaptureDate)
+                .map((day) => (
                   <div
                     key={day.date}
                     ref={(el) => {

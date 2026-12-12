@@ -21,6 +21,7 @@ export type TravelDiaryTranslations = {
   edit: string;
   cancel: string;
   share_send: string;
+  share_failed: string;
   save_failed: string;
   save_disabled_uploading: string;
   save_disabled_photo_focus: string;
@@ -103,6 +104,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '편집',
     cancel: '취소',
     share_send: '보내기',
+    share_failed: '날짜 그림을 만들지 못했습니다. 다시 공유해 주세요.',
     save_failed: '저장에 실패했습니다.',
     save_disabled_uploading: '사진을 올리는 중에는 저장할 수 없습니다.',
     save_disabled_photo_focus: '사진 위치를 맞춘 뒤 저장할 수 있습니다.',
@@ -184,6 +186,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Edit',
     cancel: 'Cancel',
     share_send: 'Send',
+    share_failed: 'Could not prepare the diary images. Try sharing again.',
     save_failed: 'Save failed.',
     save_disabled_uploading: 'Saving is unavailable while photos are uploading.',
     save_disabled_photo_focus: 'Adjust the photo position, then you can save.',
@@ -265,6 +268,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '編集',
     cancel: 'キャンセル',
     share_send: '送信',
+    share_failed: '日記の画像を作れませんでした。もう一度共有してください。',
     save_failed: '保存に失敗しました。',
     save_disabled_uploading: '写真のアップロード中は保存できません。',
     save_disabled_photo_focus: '写真の位置を合わせてから保存できます。',
@@ -345,6 +349,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '编辑',
     cancel: '取消',
     share_send: '发送',
+    share_failed: '没能生成日记图片。请重新分享。',
     save_failed: '保存失败。',
     save_disabled_uploading: '照片上传时无法保存。',
     save_disabled_photo_focus: '调整照片位置后即可保存。',
@@ -425,6 +430,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '編輯',
     cancel: '取消',
     share_send: '傳送',
+    share_failed: '沒能產生日記圖片。請重新分享。',
     save_failed: '儲存失敗。',
     save_disabled_uploading: '照片上傳時無法儲存。',
     save_disabled_photo_focus: '調整照片位置後即可儲存。',
@@ -505,6 +511,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Editar',
     cancel: 'Cancelar',
     share_send: 'Enviar',
+    share_failed: 'No se pudieron preparar las imágenes. Vuelve a compartir.',
     save_failed: 'Error al guardar.',
     save_disabled_uploading: 'No se puede guardar mientras se suben las fotos.',
     save_disabled_photo_focus: 'Ajusta la posición de la foto y luego podrás guardar.',
@@ -586,6 +593,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Modifier',
     cancel: 'Annuler',
     share_send: 'Envoyer',
+    share_failed: 'Impossible de préparer les images. Partagez à nouveau.',
     save_failed: 'L\'enregistrement a échoué.',
     save_disabled_uploading: 'Enregistrement indisponible pendant l’envoi des photos.',
     save_disabled_photo_focus: 'Ajustez la position de la photo, puis vous pourrez enregistrer.',
@@ -667,6 +675,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Bearbeiten',
     cancel: 'Abbrechen',
     share_send: 'Senden',
+    share_failed: 'Bilder konnten nicht erstellt werden. Bitte erneut teilen.',
     save_failed: 'Speichern fehlgeschlagen.',
     save_disabled_uploading: 'Speichern ist während des Foto-Uploads nicht möglich.',
     save_disabled_photo_focus: 'Passen Sie die Fotoposition an, danach können Sie speichern.',
@@ -748,6 +757,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Modifica',
     cancel: 'Annulla',
     share_send: 'Invia',
+    share_failed: 'Impossibile preparare le immagini. Condividi di nuovo.',
     save_failed: 'Salvataggio non riuscito.',
     save_disabled_uploading: 'Non è possibile salvare mentre le foto vengono caricate.',
     save_disabled_photo_focus: 'Sistema la posizione della foto, poi potrai salvare.',
@@ -829,6 +839,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Editar',
     cancel: 'Cancelar',
     share_send: 'Enviar',
+    share_failed: 'Não foi possível preparar as imagens. Compartilhe de novo.',
     save_failed: 'Falha ao salvar.',
     save_disabled_uploading: 'Não é possível salvar enquanto as fotos são enviadas.',
     save_disabled_photo_focus: 'Ajuste a posição da foto e depois você poderá salvar.',
