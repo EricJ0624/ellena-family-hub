@@ -35,7 +35,13 @@ import { TravelFieldRecordHost } from '@/app/features/travel-planner/components/
 import { getTravelTranslation } from '@/lib/translations/travel';
 import { captureElementToJpeg, waitForElementImages } from '@/lib/share/capture-element';
 import { shareButtonLabel, shareResult } from '@/lib/share/share-result';
-import { buildSharePlaceStaticMapUrl, fetchShareStaticMapBlobUrl } from '@/lib/share/share-static-map';
+import {
+  buildSharePlaceStaticMapUrl,
+  buildShareQueryStaticMapUrl,
+  buildShareRouteStaticMapUrl,
+  fetchShareStaticMapBlobUrl,
+} from '@/lib/share/share-static-map';
+import { fetchFieldTrackPath } from '@/lib/modules/travel-planner/field-track-path';
 
 const API = '/api/v1/travel';
 const VIEW_MODE_KEY = 'ellena-travel-diary-view';
@@ -327,18 +333,38 @@ export function TravelDiaryPageContent({
         const captured: File[] = [];
         for (const slot of slots) {
           let mapBlob: string | null = null;
-          if (
-            parts.map &&
-            parseShowMap(slot.entry?.show_map) &&
-            slot.latitude != null &&
-            slot.longitude != null
-          ) {
-            mapBlob = await fetchShareStaticMapBlobUrl(
-              buildSharePlaceStaticMapUrl({
+          if (parts.map && parseShowMap(slot.entry?.show_map)) {
+            let mapUrl: string | null = null;
+            if (slot.field_record_kind === 'route' && slot.field_track_id && currentGroupId) {
+              try {
+                const { data } = await supabase.auth.getSession();
+                const token = data.session?.access_token;
+                if (token) {
+                  const track = await fetchFieldTrackPath(String(slot.field_track_id), currentGroupId, {
+                    Authorization: `Bearer ${token}`,
+                  });
+                  mapUrl = buildShareRouteStaticMapUrl(
+                    track.path.map((point) => ({ latitude: point.lat, longitude: point.lng })),
+                  );
+                }
+              } catch {
+                mapUrl = null;
+              }
+            }
+            if (!mapUrl && slot.latitude != null && slot.longitude != null) {
+              mapUrl = buildSharePlaceStaticMapUrl({
                 latitude: slot.latitude,
                 longitude: slot.longitude,
-              }),
-            );
+              });
+            }
+            if (!mapUrl) {
+              const query = [slot.title, slot.address]
+                .map((part) => (part ?? '').trim())
+                .filter(Boolean)
+                .join(', ');
+              mapUrl = buildShareQueryStaticMapUrl(query);
+            }
+            mapBlob = await fetchShareStaticMapBlobUrl(mapUrl);
             if (mapBlob) createdBlobs.push(mapBlob);
           }
           flushSync(() => {
@@ -378,7 +404,7 @@ export function TravelDiaryPageContent({
         setShareBusy(false);
       }
     },
-    [t, trip, shareBusy],
+    [t, trip, shareBusy, currentGroupId],
   );
 
   const openShare = (slots: DiaryTimelineSlot[]) => {

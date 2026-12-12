@@ -23,24 +23,39 @@ function samplePoints(points: ShareMapPoint[], max: number): ShareMapPoint[] {
   return out;
 }
 
-export function buildSharePlaceStaticMapUrl(point: ShareMapPoint): string | null {
-  const lat = finite(point.latitude, 90);
-  const lng = finite(point.longitude, 180);
+function staticMapParams(zoom: string | null): URLSearchParams | null {
   const key = mapsApiKey();
-  if (lat == null || lng == null || !key) return null;
+  if (!key) return null;
   const params = new URLSearchParams();
   params.set('size', '640x360');
   params.set('scale', '2');
   params.set('maptype', 'roadmap');
-  params.set('zoom', '15');
+  if (zoom) params.set('zoom', zoom);
   params.set('key', key);
+  return params;
+}
+
+export function buildSharePlaceStaticMapUrl(point: ShareMapPoint): string | null {
+  const lat = finite(point.latitude, 90);
+  const lng = finite(point.longitude, 180);
+  const params = staticMapParams('15');
+  if (lat == null || lng == null || !params) return null;
   params.append('markers', `color:0xD88C75|${lat},${lng}`);
   return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
 }
 
+/** 좌표가 없을 때 장소 이름·주소로 정적 지도를 만든다. */
+export function buildShareQueryStaticMapUrl(query: string): string | null {
+  const q = query.trim();
+  const params = staticMapParams('15');
+  if (!q || !params) return null;
+  params.append('markers', `color:0xD88C75|${q}`);
+  return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
+}
+
 export function buildShareRouteStaticMapUrl(points: ShareMapPoint[]): string | null {
-  const key = mapsApiKey();
-  if (!key) return null;
+  const params = staticMapParams(null);
+  if (!params) return null;
   const cleaned = points
     .map((point) => {
       const latitude = finite(point.latitude, 90);
@@ -52,11 +67,6 @@ export function buildShareRouteStaticMapUrl(points: ShareMapPoint[]): string | n
   if (cleaned.length === 0) return null;
   if (cleaned.length === 1) return buildSharePlaceStaticMapUrl(cleaned[0]!);
   const sampled = samplePoints(cleaned, 24);
-  const params = new URLSearchParams();
-  params.set('size', '640x360');
-  params.set('scale', '2');
-  params.set('maptype', 'roadmap');
-  params.set('key', key);
   const path = sampled.map((point) => `${point.latitude},${point.longitude}`).join('|');
   params.append('path', `color:0x2563EBFF|weight:4|${path}`);
   const start = sampled[0]!;

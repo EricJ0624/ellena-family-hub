@@ -999,6 +999,7 @@ export function DiaryEntryCard({
       ref={captureRef}
       className={[
         'rounded-2xl p-4',
+        shareCapture ? 'h-auto overflow-visible' : '',
         fitFrame ? 'flex h-full min-h-0 flex-col overflow-hidden' : '',
         diaryCardShellClass(themeOpts),
       ].join(' ')}

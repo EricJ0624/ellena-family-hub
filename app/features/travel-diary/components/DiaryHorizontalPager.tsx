@@ -274,9 +274,11 @@ export function DiaryHorizontalPager({ layout, label, isDark, pinIndex = null, c
           <div
             key={i}
             className={[
-              horizontal
-                ? 'flex h-[min(70dvh,38rem)] w-[88%] shrink-0 snap-center flex-col overflow-hidden [&>div]:h-full [&>div]:min-h-0'
-                : 'w-full',
+              !horizontal
+                ? 'w-full'
+                : pinned != null && i === pinned
+                  ? 'w-[88%] shrink-0 snap-center overflow-visible'
+                  : 'flex h-[min(70dvh,38rem)] w-[88%] shrink-0 snap-center flex-col overflow-hidden [&>div]:h-full [&>div]:min-h-0',
               horizontal && (dragging || i !== active) ? 'pointer-events-none select-none' : '',
             ].join(' ')}
             inert={horizontal && (dragging || i !== active) ? true : undefined}
