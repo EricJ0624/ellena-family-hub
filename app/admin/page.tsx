@@ -104,6 +104,12 @@ type UserSortField =
   | 'preferred_language'
   | 'recent_30day';
 
+type BetaSortField =
+  | 'beta_rank'
+  | 'created_at_desc'
+  | 'created_at_asc'
+  | 'last_sign_in_at';
+
 interface GroupInfo {
   id: string;
   name: string;
@@ -301,6 +307,7 @@ export default function AdminPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [appFilter, setAppFilter] = useState<'all' | 'global' | AppId>('all');
   const [userSortField, setUserSortField] = useState<UserSortField>('created_at_desc');
+  const [betaSortField, setBetaSortField] = useState<BetaSortField>('beta_rank');
   const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -1362,13 +1369,55 @@ export default function AdminPage() {
   }, [users, searchQuery, userSortField, appFilter]);
 
   const betaQualifiedUsers = useMemo(() => {
-    return [...users.filter((u) => u.is_beta_qualified)].sort((a, b) => {
+    const byRank = (a: UserInfo, b: UserInfo) => {
       if (a.beta_rank === null && b.beta_rank === null) return 0;
       if (a.beta_rank === null) return 1;
       if (b.beta_rank === null) return -1;
       return a.beta_rank - b.beta_rank;
+    };
+
+    let list = users.filter((user) => {
+      if (!user.is_beta_qualified) return false;
+      if (appFilter !== 'all' && appFilter !== 'global' && !(user.app_ids || []).includes(appFilter)) {
+        return false;
+      }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (
+          !user.email?.toLowerCase().includes(q) &&
+          !user.nickname?.toLowerCase().includes(q) &&
+          !user.id.toLowerCase().includes(q) &&
+          !(user.app_ids || []).some((id) => getAppIdLabel(id).toLowerCase().includes(q))
+        ) {
+          return false;
+        }
+      }
+      return true;
     });
-  }, [users]);
+
+    list = [...list].sort((a, b) => {
+      switch (betaSortField) {
+        case 'created_at_asc':
+          return new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || byRank(a, b);
+        case 'created_at_desc':
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime() || byRank(a, b);
+        case 'last_sign_in_at': {
+          if (!a.last_sign_in_at && !b.last_sign_in_at) return byRank(a, b);
+          if (!a.last_sign_in_at) return 1;
+          if (!b.last_sign_in_at) return -1;
+          return (
+            new Date(b.last_sign_in_at).getTime() - new Date(a.last_sign_in_at).getTime() ||
+            byRank(a, b)
+          );
+        }
+        case 'beta_rank':
+        default:
+          return byRank(a, b);
+      }
+    });
+
+    return list;
+  }, [users, searchQuery, appFilter, betaSortField]);
 
   const filteredGroups = useMemo(() => {
     return groups.filter((group) => {
@@ -2128,12 +2177,43 @@ export default function AdminPage() {
                 <BetaStatusSection lang={adminLang} />
 
                 <div className="mt-8">
-                  <h2 className="m-0 mb-4 text-xl font-semibold text-slate-800">
-                    {adminLang === 'ko' ? '베타 자격자 목록' : 'Beta-qualified users'}
-                    <span className="ml-2 text-base font-normal text-slate-400">
-                      ({betaQualifiedUsers.length})
-                    </span>
-                  </h2>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="m-0 text-xl font-semibold text-slate-800">
+                      {adminLang === 'ko' ? '베타 자격자 목록' : 'Beta-qualified users'}
+                      <span className="ml-2 text-base font-normal text-slate-400">
+                        ({betaQualifiedUsers.length})
+                      </span>
+                    </h2>
+                    <div className="admin-search relative w-[300px] max-w-full">
+                      <Search className="absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder={at('search_user_placeholder')}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-3 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {renderAppFilterChips(false)}
+
+                  <div className="mb-4 flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
+                      {adminLang === 'ko' ? '정렬:' : 'Sort:'}
+                      <select
+                        value={betaSortField}
+                        onChange={(e) => setBetaSortField(e.target.value as BetaSortField)}
+                        className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[13px] text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/70"
+                      >
+                        <option value="beta_rank">{adminLang === 'ko' ? '순번' : 'Rank'}</option>
+                        <option value="created_at_desc">{adminLang === 'ko' ? '가입일 최신순' : 'Newest signup'}</option>
+                        <option value="created_at_asc">{adminLang === 'ko' ? '가입일 오래된순' : 'Oldest signup'}</option>
+                        <option value="last_sign_in_at">{adminLang === 'ko' ? '최근 로그인' : 'Last login'}</option>
+                      </select>
+                    </label>
+                  </div>
+
                   {loadingData ? (
                     <div className="flex items-center justify-center p-8">
                       <Loader2 className="h-6 w-6 animate-spin text-purple-600" />
@@ -2159,6 +2239,9 @@ export default function AdminPage() {
                             </th>
                             <th className="p-3 text-left text-sm font-semibold text-slate-600">
                               {at('joined_at')}
+                            </th>
+                            <th className="p-3 text-left text-sm font-semibold text-slate-600">
+                              {adminLang === 'ko' ? '최근 로그인' : 'Last login'}
                             </th>
                           </tr>
                         </thead>
@@ -2195,7 +2278,14 @@ export default function AdminPage() {
                               </td>
                               <td className="p-3 text-sm text-slate-700">{user.nickname || '-'}</td>
                               <td className="p-3 text-[13px] text-slate-500">
-                                {user.created_at ? new Date(user.created_at).toLocaleDateString() : '-'}
+                                {user.created_at
+                                  ? new Date(user.created_at).toLocaleDateString(adminLocale)
+                                  : '-'}
+                              </td>
+                              <td className="p-3 text-[13px] text-slate-500">
+                                {user.last_sign_in_at
+                                  ? new Date(user.last_sign_in_at).toLocaleDateString(adminLocale)
+                                  : '-'}
                               </td>
                             </tr>
                           ))}
