@@ -2,7 +2,7 @@
  * POST /api/admin/billing/beta-notice
  * 베타 자격자에게 출시 안내 이메일을 일괄 발송합니다.
  *
- * Body: { appId: string, force?: boolean }
+ * Body: { appId: string, launchDate: string (YYYY-MM-DD), force?: boolean }
  *   force=true 이면 24시간 쿨다운을 무시하고 재발송.
  *
  * 필수 환경 변수: RESEND_API_KEY, RESEND_FROM
@@ -16,7 +16,7 @@ import { requireAuthUser, requireSystemAdmin } from '@/lib/api-guards';
 import { isAppId, type AppId } from '@/lib/apps';
 import { APP_ID_LABELS } from '@/lib/apps';
 import { listQualifiedBetaTesterIds } from '@/lib/beta-testers';
-import { sendBetaLaunchNoticeBatch } from '@/lib/email-resend';
+import { isValidLaunchDate, sendBetaLaunchNoticeBatch } from '@/lib/email-resend';
 import { getAuditRequestMeta, writeAdminAuditLog } from '@/lib/admin-audit';
 
 export const dynamic = 'force-dynamic';
@@ -72,6 +72,12 @@ export async function POST(request: NextRequest) {
     if (!isAppId(body.appId)) {
       return NextResponse.json({ error: '유효한 appId가 필요합니다.' }, { status: 400 });
     }
+    if (!isValidLaunchDate(body.launchDate)) {
+      return NextResponse.json(
+        { error: '출시일(launchDate)이 필요합니다. YYYY-MM-DD 형식이어야 합니다.' },
+        { status: 400 },
+      );
+    }
 
     // Resend API 키 확인
     if (!process.env.RESEND_API_KEY) {
@@ -82,6 +88,7 @@ export async function POST(request: NextRequest) {
     }
 
     const appId = body.appId as AppId;
+    const launchDate = body.launchDate as string;
     const force = body.force === true;
     const supabase = getSupabaseServerClient();
 
@@ -154,7 +161,7 @@ export async function POST(request: NextRequest) {
 
     // 이메일 일괄 발송
     const { sent, failed } = await sendBetaLaunchNoticeBatch(
-      userInfos.map(({ email, lang }) => ({ to: email, lang, appName })),
+      userInfos.map(({ email, lang }) => ({ to: email, lang, appName, launchDate })),
     );
 
     // 발송 시각 기록
@@ -171,7 +178,7 @@ export async function POST(request: NextRequest) {
       action: 'CREATE',
       resourceType: 'beta_notice_email',
       resourceId: appId,
-      details: { appId, sentCount: sent, failedCount: failed, force },
+      details: { appId, launchDate, sentCount: sent, failedCount: failed, force },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });

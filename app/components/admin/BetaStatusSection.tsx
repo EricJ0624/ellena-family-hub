@@ -45,6 +45,10 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
       ALL_APP_IDS.map((id) => [id, { loading: false, lastSentAt: null, result: null, error: null }]),
     ) as Record<AppId, NoticeState>,
   );
+  // 앱별 출시일 (YYYY-MM-DD)
+  const [launchDates, setLaunchDates] = useState<Record<AppId, string>>(() =>
+    Object.fromEntries(ALL_APP_IDS.map((id) => [id, ''])) as Record<AppId, string>,
+  );
 
   const load = useCallback(async () => {
     const headers = await authHeaders();
@@ -126,10 +130,23 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
   }
 
   async function sendNotice(appId: AppId, force = false) {
+    const launchDate = launchDates[appId]?.trim() ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(launchDate)) {
+      setNoticeState((prev) => ({
+        ...prev,
+        [appId]: {
+          ...prev[appId],
+          error: lang === 'ko' ? '출시일을 선택해 주세요.' : 'Please select a launch date.',
+          result: null,
+        },
+      }));
+      return;
+    }
+
     const confirmMsg =
       lang === 'ko'
-        ? `${APP_ID_LABELS[appId]} 베타 자격자 전원에게 안내 이메일을 발송하시겠습니까?`
-        : `Send launch notice to all beta users of ${APP_ID_LABELS[appId]}?`;
+        ? `${APP_ID_LABELS[appId]} 베타 자격자 전원에게\n출시일 ${launchDate} 안내 이메일을 발송하시겠습니까?`
+        : `Send launch notice (launch date: ${launchDate}) to all beta users of ${APP_ID_LABELS[appId]}?`;
     if (!window.confirm(confirmMsg)) return;
 
     const headers = await authHeaders();
@@ -148,7 +165,7 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
       const response = await fetch('/api/admin/billing/beta-notice', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ appId, force }),
+        body: JSON.stringify({ appId, launchDate, force }),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -212,7 +229,7 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
                       {enabled ? bt('beta_on') : bt('beta_off')}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {/* 베타 ON/OFF 토글 */}
                     <button
                       type="button"
@@ -234,7 +251,19 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
                         )}
                       />
                     </button>
-                    {/* 안내 이메일 발송 버튼 */}
+                    {/* 출시일 + 안내 발송 */}
+                    <label className="flex items-center gap-1.5 text-[12px] font-medium text-slate-600">
+                      {lang === 'ko' ? '출시일' : 'Launch'}
+                      <input
+                        type="date"
+                        value={launchDates[appId]}
+                        onChange={(e) =>
+                          setLaunchDates((prev) => ({ ...prev, [appId]: e.target.value }))
+                        }
+                        disabled={noticeState[appId].loading}
+                        className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/70"
+                      />
+                    </label>
                     <button
                       type="button"
                       disabled={noticeState[appId].loading}

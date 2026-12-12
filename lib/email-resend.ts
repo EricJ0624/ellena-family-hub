@@ -19,6 +19,64 @@ function getFromAddress(): string {
 }
 
 // ─────────────────────────────────────────────
+// 날짜 포맷 (YYYY-MM-DD → 언어별 표시)
+// ─────────────────────────────────────────────
+
+/** YYYY-MM-DD 유효성 검사 */
+export function isValidLaunchDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(value);
+}
+
+function formatLaunchDate(lang: string, launchDate: string): string {
+  const d = new Date(`${launchDate}T00:00:00Z`);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+
+  if (lang === 'ko') return `${y}년 ${m}월 ${day}일`;
+  if (lang === 'ja') return `${y}年${m}月${day}日`;
+  if (lang === 'zh-cn' || lang === 'zh-tw') return `${y}年${m}月${day}日`;
+  if (lang === 'de') return `${day}.${m}.${y}`;
+  // en, es, fr, it, pt 등
+  const monthsEn = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  if (lang === 'es') {
+    const months = [
+      'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+      'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+    ];
+    return `${day} de ${months[m - 1]} de ${y}`;
+  }
+  if (lang === 'fr') {
+    const months = [
+      'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+      'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+    ];
+    return `${day} ${months[m - 1]} ${y}`;
+  }
+  if (lang === 'it') {
+    const months = [
+      'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+      'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+    ];
+    return `${day} ${months[m - 1]} ${y}`;
+  }
+  if (lang === 'pt') {
+    const months = [
+      'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+      'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+    ];
+    return `${day} de ${months[m - 1]} de ${y}`;
+  }
+  return `${monthsEn[m - 1]} ${day}, ${y}`;
+}
+
+// ─────────────────────────────────────────────
 // 베타 출시 안내 이메일
 // ─────────────────────────────────────────────
 
@@ -26,6 +84,7 @@ type BetaNoticeParams = {
   to: string;
   lang: string;
   appName: string;
+  launchDate: string; // YYYY-MM-DD
 };
 
 function betaNoticeSubject(lang: string, appName: string): string {
@@ -35,16 +94,17 @@ function betaNoticeSubject(lang: string, appName: string): string {
     return `[${appName}] 正式リリースのお知らせとベータグループ生涯50%割引特典`;
   if (lang === 'zh-cn' || lang === 'zh-tw')
     return `[${appName}] 正式上线通知及 Beta 群组终身 50% 折扣`;
-  // en + others
   return `[${appName}] Official launch & your lifetime 50% beta discount`;
 }
 
-function betaNoticeHtml(lang: string, appName: string): string {
+function betaNoticeHtml(lang: string, appName: string, launchDate: string): string {
+  const dateLabel = formatLaunchDate(lang, launchDate);
+
   if (lang === 'ko') {
     return `
 <p>안녕하세요,</p>
 <p><strong>${appName}</strong> 베타 테스터로 함께해 주셔서 감사합니다.</p>
-<p>곧 공식 서비스가 시작될 예정입니다.</p>
+<p>공식 서비스가 <strong>${dateLabel}</strong>부터 시작됩니다.</p>
 <p>베타 기간 동안 가입하신 그룹은 공식 출시 후에도 <strong>평생 50% 할인</strong> 혜택을 받으실 수 있습니다.</p>
 <p>앞으로도 더 나은 서비스로 보답하겠습니다. 감사합니다.</p>
 `;
@@ -53,7 +113,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>こんにちは、</p>
 <p><strong>${appName}</strong> のベータテスターとしてご参加いただきありがとうございます。</p>
-<p>まもなく正式サービスが開始されます。</p>
+<p>正式サービスは<strong>${dateLabel}</strong>より開始されます。</p>
 <p>ベータ期間中に参加されたグループは、正式リリース後も<strong>生涯50%割引</strong>をお受けいただけます。</p>
 <p>今後ともよろしくお願いいたします。</p>
 `;
@@ -62,7 +122,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>您好，</p>
 <p>感谢您作为 <strong>${appName}</strong> 的 Beta 测试者参与其中。</p>
-<p>正式服务即将上线。</p>
+<p>正式服务将于<strong>${dateLabel}</strong>开始。</p>
 <p>您在 Beta 期间加入的群组在正式发布后仍可享受<strong>终身 50% 折扣</strong>优惠。</p>
 <p>感谢您的支持！</p>
 `;
@@ -71,7 +131,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>您好，</p>
 <p>感謝您參與 <strong>${appName}</strong> Beta 測試。</p>
-<p>正式服務即將上線。</p>
+<p>正式服務將於<strong>${dateLabel}</strong>開始。</p>
 <p>您在 Beta 期間加入的群組在正式發布後仍可享有<strong>終身 50% 折扣</strong>。</p>
 <p>感謝您的支持！</p>
 `;
@@ -80,7 +140,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>Hola,</p>
 <p>Gracias por participar como beta tester de <strong>${appName}</strong>.</p>
-<p>El servicio oficial estará disponible pronto.</p>
+<p>El servicio oficial comenzará el <strong>${dateLabel}</strong>.</p>
 <p>El grupo al que te uniste durante el beta seguirá disfrutando de un <strong>50% de descuento de por vida</strong> tras el lanzamiento oficial.</p>
 <p>¡Gracias por tu apoyo!</p>
 `;
@@ -89,7 +149,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>Bonjour,</p>
 <p>Merci d'avoir participé au bêta de <strong>${appName}</strong>.</p>
-<p>Le service officiel sera bientôt lancé.</p>
+<p>Le service officiel débutera le <strong>${dateLabel}</strong>.</p>
 <p>Le groupe que vous avez rejoint pendant la bêta bénéficiera d'une <strong>remise à vie de 50 %</strong> après le lancement officiel.</p>
 <p>Merci pour votre soutien !</p>
 `;
@@ -98,7 +158,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>Hallo,</p>
 <p>Vielen Dank, dass Sie als Beta-Tester von <strong>${appName}</strong> mitgemacht haben.</p>
-<p>Der offizielle Dienst wird bald starten.</p>
+<p>Der offizielle Dienst startet am <strong>${dateLabel}</strong>.</p>
 <p>Die Gruppe, der Sie während der Beta beigetreten sind, erhält nach dem offiziellen Launch einen <strong>lebenslangen Rabatt von 50 %</strong>.</p>
 <p>Vielen Dank für Ihre Unterstützung!</p>
 `;
@@ -107,7 +167,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>Salve,</p>
 <p>Grazie per aver partecipato come beta tester di <strong>${appName}</strong>.</p>
-<p>Il servizio ufficiale sarà presto disponibile.</p>
+<p>Il servizio ufficiale inizierà il <strong>${dateLabel}</strong>.</p>
 <p>Il gruppo a cui ti sei unito durante la beta godrà di uno <strong>sconto del 50% a vita</strong> dopo il lancio ufficiale.</p>
 <p>Grazie per il tuo supporto!</p>
 `;
@@ -116,16 +176,15 @@ function betaNoticeHtml(lang: string, appName: string): string {
     return `
 <p>Olá,</p>
 <p>Obrigado por participar como beta tester de <strong>${appName}</strong>.</p>
-<p>O serviço oficial será lançado em breve.</p>
+<p>O serviço oficial começará em <strong>${dateLabel}</strong>.</p>
 <p>O grupo ao qual você se juntou durante o beta continuará com <strong>50% de desconto vitalício</strong> após o lançamento oficial.</p>
 <p>Obrigado pelo seu apoio!</p>
 `;
   }
-  // default: English
   return `
 <p>Hello,</p>
 <p>Thank you for joining the beta of <strong>${appName}</strong>.</p>
-<p>The official service is launching soon.</p>
+<p>The official service will start on <strong>${dateLabel}</strong>.</p>
 <p>The group you joined during beta will continue to enjoy a <strong>lifetime 50% discount</strong> after the official launch.</p>
 <p>Thank you for your support!</p>
 `;
@@ -134,7 +193,7 @@ function betaNoticeHtml(lang: string, appName: string): string {
 export async function sendBetaLaunchNotice(params: BetaNoticeParams): Promise<void> {
   const resend = getResendClient();
   const subject = betaNoticeSubject(params.lang, params.appName);
-  const html = betaNoticeHtml(params.lang, params.appName);
+  const html = betaNoticeHtml(params.lang, params.appName, params.launchDate);
 
   const { error } = await resend.emails.send({
     from: getFromAddress(),
@@ -149,6 +208,7 @@ export type BatchNoticeItem = {
   to: string;
   lang: string;
   appName: string;
+  launchDate: string;
 };
 
 /**
@@ -162,7 +222,7 @@ export async function sendBetaLaunchNoticeBatch(
 
   const resend = getResendClient();
   const from = getFromAddress();
-  const CHUNK = 100; // Resend batch 최대
+  const CHUNK = 100;
 
   let sent = 0;
   let failed = 0;
@@ -173,7 +233,7 @@ export async function sendBetaLaunchNoticeBatch(
       from,
       to: item.to,
       subject: betaNoticeSubject(item.lang, item.appName),
-      html: betaNoticeHtml(item.lang, item.appName),
+      html: betaNoticeHtml(item.lang, item.appName, item.launchDate),
     }));
 
     const { data, error } = await resend.batch.send(messages);
@@ -182,7 +242,6 @@ export async function sendBetaLaunchNoticeBatch(
       failed += chunk.length;
       continue;
     }
-    // data.data is the array of { id } per email
     const resultArray = Array.isArray(data?.data) ? data.data : [];
     sent += resultArray.length;
   }
