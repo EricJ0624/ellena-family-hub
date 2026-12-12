@@ -335,7 +335,7 @@ export function TravelDiaryPageContent({
         for (const slot of slots) {
           let mapBlob: string | null = null;
           if (parts.map && parseShowMap(slot.entry?.show_map)) {
-            let mapUrl: string | null = null;
+            const mapUrls: string[] = [];
             if (slot.field_record_kind === 'route' && slot.field_track_id && currentGroupId) {
               try {
                 const { data } = await supabase.auth.getSession();
@@ -344,29 +344,36 @@ export function TravelDiaryPageContent({
                   const track = await fetchFieldTrackPath(String(slot.field_track_id), currentGroupId, {
                     Authorization: `Bearer ${token}`,
                   });
-                  mapUrl = buildShareRouteStaticMapUrl(
+                  const routeUrl = buildShareRouteStaticMapUrl(
                     track.path.map((point) => ({ latitude: point.lat, longitude: point.lng })),
                   );
+                  if (routeUrl && routeUrl.length <= 8000) mapUrls.push(routeUrl);
                 }
               } catch {
-                mapUrl = null;
+                /* 경로 사진이 없으면 장소 지도로 넘어간다 */
               }
             }
-            if (!mapUrl && slot.latitude != null && slot.longitude != null) {
-              mapUrl = buildSharePlaceStaticMapUrl({
+            if (slot.latitude != null && slot.longitude != null) {
+              const placeUrl = buildSharePlaceStaticMapUrl({
                 latitude: slot.latitude,
                 longitude: slot.longitude,
               });
+              if (placeUrl) mapUrls.push(placeUrl);
             }
-            if (!mapUrl) {
-              const query = [slot.title, slot.address]
+            const queryUrl = buildShareQueryStaticMapUrl(
+              [slot.title, slot.address]
                 .map((part) => (part ?? '').trim())
                 .filter(Boolean)
-                .join(', ');
-              mapUrl = buildShareQueryStaticMapUrl(query);
+                .join(', '),
+            );
+            if (queryUrl) mapUrls.push(queryUrl);
+            for (const mapUrl of mapUrls) {
+              mapBlob = await fetchShareStaticMapBlobUrl(mapUrl);
+              if (mapBlob) {
+                createdBlobs.push(mapBlob);
+                break;
+              }
             }
-            mapBlob = await fetchShareStaticMapBlobUrl(mapUrl);
-            if (mapBlob) createdBlobs.push(mapBlob);
           }
           flushSync(() => {
             setShareInclude(parts);

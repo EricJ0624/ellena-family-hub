@@ -49,7 +49,8 @@ export function buildShareQueryStaticMapUrl(query: string): string | null {
   const q = query.trim();
   const params = staticMapParams('15');
   if (!q || !params) return null;
-  params.append('markers', `color:0xD88C75|${q}`);
+  params.set('center', q);
+  params.append('markers', q);
   return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
 }
 
@@ -76,13 +77,23 @@ export function buildShareRouteStaticMapUrl(points: ShareMapPoint[]): string | n
   return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
 }
 
+async function isShareMapImage(blob: Blob): Promise<boolean> {
+  if (blob.size < 400) return false;
+  if (blob.type.startsWith('image/') && blob.type !== 'image/gif') return true;
+  const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const png = head[0] === 0x89 && head[1] === 0x50;
+  const jpeg = head[0] === 0xff && head[1] === 0xd8;
+  const webp = head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46;
+  return png || jpeg || webp;
+}
+
 export async function fetchShareStaticMapBlobUrl(url: string | null): Promise<string | null> {
   if (!url) return null;
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
     const blob = await res.blob();
-    if (!blob.type.startsWith('image/') || blob.size < 400) return null;
+    if (!(await isShareMapImage(blob))) return null;
     return URL.createObjectURL(blob);
   } catch {
     return null;
