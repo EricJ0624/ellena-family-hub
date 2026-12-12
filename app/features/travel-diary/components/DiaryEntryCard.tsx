@@ -37,7 +37,6 @@ import { DiaryPhotoCollage } from './DiaryPhotoCollage';
 import { DiaryPhotoFocusModal } from './DiaryPhotoFocusModal';
 import { DiaryPhotoGalleryModal } from './DiaryPhotoGalleryModal';
 import { DiaryPlaceMapPreview } from './DiaryPlaceMapPreview';
-import { FamilyLogShareMapImage } from '@/app/features/family-log/components/FamilyLogShareMapImage';
 import { FieldTrackRouteMap } from '@/app/features/travel-planner/components/FieldTrackRouteMap';
 import { FamilyAlbumPickerModal } from './FamilyAlbumPickerModal';
 import { useGroup } from '@/app/contexts/GroupContext';
@@ -1075,7 +1074,7 @@ export function DiaryEntryCard({
           ) : null}
 
           {viewLeftMeta || viewMap ? (
-            <div className={`flex items-stretch gap-2 overflow-hidden${note.trim() ? ' mt-2' : ' mt-3'}`}>
+            <div className={`flex items-stretch gap-2${shareCapture ? '' : ' overflow-hidden'}${note.trim() ? ' mt-2' : ' mt-3'}`}>
               <div
                 className={[
                   'relative z-10 flex min-w-0 flex-col justify-center gap-1.5 overflow-hidden',
@@ -1130,7 +1129,12 @@ export function DiaryEntryCard({
               </div>
               {viewMap ? (
                 shareCapture && shareMapSrc ? (
-                  <FamilyLogShareMapImage src={shareMapSrc} />
+                  <img
+                    src={shareMapSrc}
+                    alt=""
+                    draggable={false}
+                    className="h-24 min-w-0 flex-1 rounded-md border border-slate-200 object-cover"
+                  />
                 ) : shareCapture ? null : routeTrackId ? (
                   <FieldTrackRouteMap groupId={groupId} trackId={routeTrackId} />
                 ) : (
