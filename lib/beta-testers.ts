@@ -117,6 +117,17 @@ export async function getAppBetaQualification(
   };
 }
 
+/**
+ * 이 앱에서 베타 자격을 갖춘 사용자 ID 목록 (순번 ≤ BETA_QUALIFIED_LIMIT).
+ * 이메일 발송 등 외부 통지용.
+ */
+export async function listQualifiedBetaTesterIds(appId: AppId): Promise<string[]> {
+  const ranks = await listAppBetaRanks(appId);
+  return Array.from(ranks.entries())
+    .filter(([, rank]) => rank <= BETA_QUALIFIED_LIMIT)
+    .map(([userId]) => userId);
+}
+
 const betaRankCache = new Map<string, { at: number; ranks: Map<string, number> }>();
 const BETA_RANK_CACHE_MS = 60_000;
 

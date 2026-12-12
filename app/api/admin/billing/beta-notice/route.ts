@@ -1,0 +1,185 @@
+/**
+ * POST /api/admin/billing/beta-notice
+ * 베타 자격자에게 출시 안내 이메일을 일괄 발송합니다.
+ *
+ * Body: { appId: string, force?: boolean }
+ *   force=true 이면 24시간 쿨다운을 무시하고 재발송.
+ *
+ * 필수 환경 변수: RESEND_API_KEY, RESEND_FROM
+ *
+ * GET /api/admin/billing/beta-notice?appId=...
+ * 앱별 마지막 발송 시각 조회.
+ */
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseServerClient } from '@/lib/api-helpers';
+import { requireAuthUser, requireSystemAdmin } from '@/lib/api-guards';
+import { isAppId, type AppId } from '@/lib/apps';
+import { APP_ID_LABELS } from '@/lib/apps';
+import { listQualifiedBetaTesterIds } from '@/lib/beta-testers';
+import { sendBetaLaunchNoticeBatch } from '@/lib/email-resend';
+import { getAuditRequestMeta, writeAdminAuditLog } from '@/lib/admin-audit';
+
+export const dynamic = 'force-dynamic';
+
+/** 중복 발송 방지 쿨다운 (24시간) */
+const COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+// ─────────────────────────────────────────────
+// GET — 마지막 발송 시각 조회
+// ─────────────────────────────────────────────
+export async function GET(request: NextRequest) {
+  try {
+    const authResult = await requireAuthUser(request);
+    if (authResult instanceof NextResponse) return authResult;
+    const adminCheck = await requireSystemAdmin(authResult.user.id);
+    if (adminCheck instanceof NextResponse) return adminCheck;
+
+    const appId = request.nextUrl.searchParams.get('appId')?.trim() ?? '';
+    if (!isAppId(appId)) {
+      return NextResponse.json({ error: '유효한 appId가 필요합니다.' }, { status: 400 });
+    }
+
+    const supabase = getSupabaseServerClient();
+    const { data, error } = await supabase
+      .from('billing_plans')
+      .select('beta_notice_sent_at')
+      .eq('app_id', appId)
+      .maybeSingle();
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      lastSentAt: data?.beta_notice_sent_at ?? null,
+    });
+  } catch (err) {
+    console.error('beta-notice GET 오류:', err);
+    return NextResponse.json({ error: '조회에 실패했습니다.' }, { status: 500 });
+  }
+}
+
+// ─────────────────────────────────────────────
+// POST — 일괄 발송
+// ─────────────────────────────────────────────
+export async function POST(request: NextRequest) {
+  try {
+    const authResult = await requireAuthUser(request);
+    if (authResult instanceof NextResponse) return authResult;
+    const { user } = authResult;
+    const adminCheck = await requireSystemAdmin(user.id);
+    if (adminCheck instanceof NextResponse) return adminCheck;
+
+    const body = await request.json().catch(() => ({}));
+    if (!isAppId(body.appId)) {
+      return NextResponse.json({ error: '유효한 appId가 필요합니다.' }, { status: 400 });
+    }
+
+    // Resend API 키 확인
+    if (!process.env.RESEND_API_KEY) {
+      return NextResponse.json(
+        { error: 'RESEND_API_KEY 환경 변수가 설정되지 않았습니다.' },
+        { status: 503 },
+      );
+    }
+
+    const appId = body.appId as AppId;
+    const force = body.force === true;
+    const supabase = getSupabaseServerClient();
+
+    // 24시간 쿨다운 체크
+    if (!force) {
+      const { data: plan } = await supabase
+        .from('billing_plans')
+        .select('beta_notice_sent_at')
+        .eq('app_id', appId)
+        .maybeSingle();
+      if (plan?.beta_notice_sent_at) {
+        const elapsed = Date.now() - new Date(plan.beta_notice_sent_at).getTime();
+        if (elapsed < COOLDOWN_MS) {
+          const remainingMin = Math.ceil((COOLDOWN_MS - elapsed) / 60_000);
+          return NextResponse.json(
+            {
+              error: `마지막 발송으로부터 24시간이 지나지 않았습니다. (${remainingMin}분 후 재발송 가능)`,
+              code: 'cooldown',
+              lastSentAt: plan.beta_notice_sent_at,
+            },
+            { status: 429 },
+          );
+        }
+      }
+    }
+
+    // 베타 자격자 ID 목록
+    const qualifiedIds = await listQualifiedBetaTesterIds(appId);
+    if (qualifiedIds.length === 0) {
+      return NextResponse.json({ success: true, sentCount: 0, failedCount: 0 });
+    }
+
+    // auth 사용자 정보 (email) + profiles (preferred_language) 병렬 조회
+    const appName = APP_ID_LABELS[appId] ?? appId;
+    const CHUNK = 10;
+    const userInfos: { email: string; lang: string }[] = [];
+
+    // profiles 에서 preferred_language 를 한 번에 조회
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id, preferred_language')
+      .in('id', qualifiedIds);
+    const langByUserId = new Map<string, string>();
+    for (const profile of profiles ?? []) {
+      if (profile.id && profile.preferred_language) {
+        langByUserId.set(profile.id, profile.preferred_language);
+      }
+    }
+
+    // auth.admin 에서 email 조회 (청크 단위)
+    for (let i = 0; i < qualifiedIds.length; i += CHUNK) {
+      const chunk = qualifiedIds.slice(i, i + CHUNK);
+      const results = await Promise.all(
+        chunk.map((id) => supabase.auth.admin.getUserById(id)),
+      );
+      for (const result of results) {
+        if (result.error || !result.data.user) continue;
+        const { id, email } = result.data.user;
+        if (!email) continue;
+        userInfos.push({
+          email,
+          lang: langByUserId.get(id) ?? 'en',
+        });
+      }
+    }
+
+    if (userInfos.length === 0) {
+      return NextResponse.json({ success: true, sentCount: 0, failedCount: 0 });
+    }
+
+    // 이메일 일괄 발송
+    const { sent, failed } = await sendBetaLaunchNoticeBatch(
+      userInfos.map(({ email, lang }) => ({ to: email, lang, appName })),
+    );
+
+    // 발송 시각 기록
+    const sentAt = new Date().toISOString();
+    await supabase
+      .from('billing_plans')
+      .update({ beta_notice_sent_at: sentAt, updated_at: sentAt })
+      .eq('app_id', appId);
+
+    // 감사 로그
+    const meta = getAuditRequestMeta(request);
+    await writeAdminAuditLog(supabase, {
+      adminId: user.id,
+      action: 'CREATE',
+      resourceType: 'beta_notice_email',
+      resourceId: appId,
+      details: { appId, sentCount: sent, failedCount: failed, force },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return NextResponse.json({ success: true, sentCount: sent, failedCount: failed });
+  } catch (err) {
+    console.error('beta-notice POST 오류:', err);
+    const message = err instanceof Error ? err.message : '이메일 발송에 실패했습니다.';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
