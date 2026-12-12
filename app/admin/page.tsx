@@ -1361,6 +1361,15 @@ export default function AdminPage() {
     return list;
   }, [users, searchQuery, userSortField, appFilter]);
 
+  const betaQualifiedUsers = useMemo(() => {
+    return [...users.filter((u) => u.is_beta_qualified)].sort((a, b) => {
+      if (a.beta_rank === null && b.beta_rank === null) return 0;
+      if (a.beta_rank === null) return 1;
+      if (b.beta_rank === null) return -1;
+      return a.beta_rank - b.beta_rank;
+    });
+  }, [users]);
+
   const filteredGroups = useMemo(() => {
     return groups.filter((group) => {
       if (appFilter !== 'all' && appFilter !== 'global' && group.app_id !== appFilter) return false;
@@ -2122,14 +2131,14 @@ export default function AdminPage() {
                   <h2 className="m-0 mb-4 text-xl font-semibold text-slate-800">
                     {adminLang === 'ko' ? '베타 자격자 목록' : 'Beta-qualified users'}
                     <span className="ml-2 text-base font-normal text-slate-400">
-                      ({users.filter(u => u.is_beta_qualified).length})
+                      ({betaQualifiedUsers.length})
                     </span>
                   </h2>
                   {loadingData ? (
                     <div className="flex items-center justify-center p-8">
                       <Loader2 className="h-6 w-6 animate-spin text-purple-600" />
                     </div>
-                  ) : users.filter(u => u.is_beta_qualified).length === 0 ? (
+                  ) : betaQualifiedUsers.length === 0 ? (
                     <p className="text-sm text-slate-400">{adminLang === 'ko' ? '베타 자격자가 없습니다.' : 'No beta-qualified users.'}</p>
                   ) : (
                     <div className="overflow-x-auto">
@@ -2154,12 +2163,7 @@ export default function AdminPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {[...users.filter(u => u.is_beta_qualified)].sort((a, b) => {
-                            if (a.beta_rank === null && b.beta_rank === null) return 0;
-                            if (a.beta_rank === null) return 1;
-                            if (b.beta_rank === null) return -1;
-                            return a.beta_rank - b.beta_rank;
-                          }).map((user) => (
+                          {betaQualifiedUsers.map((user) => (
                             <tr
                               key={user.id}
                               className="border-b border-slate-200 transition-colors duration-200 hover:bg-slate-50"

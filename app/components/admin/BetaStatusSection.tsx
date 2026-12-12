@@ -129,7 +129,7 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
     }
   }
 
-  async function sendNotice(appId: AppId, force = false) {
+  async function sendNotice(appId: AppId) {
     const launchDate = launchDates[appId]?.trim() ?? '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(launchDate)) {
       setNoticeState((prev) => ({
@@ -165,16 +165,32 @@ export function BetaStatusSection({ lang }: { lang: LangCode }) {
       const response = await fetch('/api/admin/billing/beta-notice', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ appId, launchDate, force }),
+        body: JSON.stringify({ appId, launchDate }),
       });
       const result = await response.json();
       if (!response.ok) {
         throw new Error(result.error ?? '발송에 실패했습니다.');
       }
+      const parts: string[] = [];
+      if (typeof result.ownerCount === 'number' && typeof result.memberCount === 'number') {
+        parts.push(
+          lang === 'ko'
+            ? `소유자 ${result.ownerCount} / 멤버 ${result.memberCount}`
+            : `owners ${result.ownerCount} / members ${result.memberCount}`,
+        );
+      }
+      if (typeof result.adminPreviewCount === 'number' && result.adminPreviewCount > 0) {
+        parts.push(
+          lang === 'ko'
+            ? `관리자 확인용 ${result.adminPreviewCount}`
+            : `admin previews ${result.adminPreviewCount}`,
+        );
+      }
+      const detail = parts.length > 0 ? ` (${parts.join(' / ')})` : '';
       const sentMsg =
         lang === 'ko'
-          ? `발송 완료: ${result.sentCount}건${result.failedCount > 0 ? ` (실패 ${result.failedCount}건)` : ''}`
-          : `Sent: ${result.sentCount}${result.failedCount > 0 ? ` (failed: ${result.failedCount})` : ''}`;
+          ? `발송 완료: ${result.sentCount}건${detail}${result.failedCount > 0 ? ` (실패 ${result.failedCount}건)` : ''}`
+          : `Sent: ${result.sentCount}${detail}${result.failedCount > 0 ? ` (failed: ${result.failedCount})` : ''}`;
       setNoticeState((prev) => ({
         ...prev,
         [appId]: {
