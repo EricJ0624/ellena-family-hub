@@ -1085,7 +1085,7 @@ export function DiaryEntryCard({
             </p>
           ) : null}
 
-          {viewLeftMeta || (viewMap && !shareCapture) || shareMapPhoto ? (
+          {viewLeftMeta || viewMap || shareMapPhoto ? (
             <div className={`flex items-stretch gap-2${shareCapture ? '' : ' overflow-hidden'}${note.trim() ? ' mt-2' : ' mt-3'}`}>
               <div
                 className={[
@@ -1141,7 +1141,7 @@ export function DiaryEntryCard({
               </div>
               {shareMapPhoto && shareMapSrc ? (
                 <FamilyLogShareMapImage src={shareMapSrc} />
-              ) : viewMap && !shareCapture ? (
+              ) : viewMap ? (
                 routeTrackId ? (
                   <FieldTrackRouteMap groupId={groupId} trackId={routeTrackId} />
                 ) : (
