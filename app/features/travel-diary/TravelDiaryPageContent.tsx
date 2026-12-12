@@ -20,6 +20,7 @@ import type {
 } from '@/lib/modules/travel-planner/types';
 import { intlLocaleForLang } from '@/lib/language-fonts';
 import { parseShowMap, type TravelDiaryEntry } from '@/lib/modules/travel-planner/diary-types';
+import { buildGoogleMapsViewUrl } from '@/lib/modules/travel-planner/google-maps-embed';
 import { buildUnifiedItineraries } from '@/lib/modules/travel-planner/unified-itinerary';
 import {
   buildDiaryTimelineSlots,
@@ -436,11 +437,23 @@ export function TravelDiaryPageContent({
     try {
       const batch = files.slice(0, SHARE_BATCH);
       const rest = files.slice(SHARE_BATCH);
+      const oneCard = shareTargets?.length === 1 ? shareTargets[0] : null;
+      const mapUrl =
+        oneCard && shareInclude.map && parseShowMap(oneCard.entry?.show_map)
+          ? buildGoogleMapsViewUrl({
+              title: oneCard.title,
+              address: oneCard.address,
+              place_id: oneCard.place_id,
+              latitude: oneCard.latitude,
+              longitude: oneCard.longitude,
+            })
+          : null;
       const result = await shareResult({
         title: trip.title,
         files: batch,
         saveFile: false,
         omitTitle: true,
+        ...(mapUrl ? { mapUrl, preferCaption: true } : {}),
       });
       if (result === 'shared' || result === 'copied' || result === 'downloaded') {
         const next = rest.length > 0 ? rest : null;
@@ -1460,15 +1473,23 @@ export function TravelDiaryPageContent({
               type="button"
               disabled={shareBusy}
               onClick={() => {
+                const oneCard = shareTargets.length === 1;
                 if (shareReady && shareFilesRef.current?.length) {
                   void sendPreparedShare();
                   return;
                 }
-                void captureVisibleSlots(shareTargets, shareInclude);
+                void (async () => {
+                  await captureVisibleSlots(shareTargets, shareInclude);
+                  if (oneCard) await sendPreparedShare();
+                })();
               }}
               className="mt-4 inline-flex w-full cursor-pointer items-center justify-center rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-60"
             >
-              {shareBusy ? t('loading') : t('share_send')}
+              {shareBusy
+                ? t('loading')
+                : shareTargets.length === 1 || shareReady
+                  ? t('share_send')
+                  : t('share_load')}
             </button>
             <button
               type="button"

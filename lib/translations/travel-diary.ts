@@ -21,6 +21,7 @@ export type TravelDiaryTranslations = {
   edit: string;
   cancel: string;
   share_send: string;
+  share_load: string;
   share_pick: string;
   receipt_label: string;
   share_failed: string;
@@ -106,6 +107,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '편집',
     cancel: '취소',
     share_send: '보내기',
+    share_load: '불러오기',
     share_pick: '보낼 항목',
     receipt_label: '영수증',
     share_failed: '날짜 그림을 만들지 못했습니다. 다시 공유해 주세요.',
@@ -190,6 +192,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Edit',
     cancel: 'Cancel',
     share_send: 'Send',
+    share_load: 'Prepare',
     share_pick: 'What to include',
     receipt_label: 'Receipt',
     share_failed: 'Could not prepare the diary images. Try sharing again.',
@@ -274,6 +277,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '編集',
     cancel: 'キャンセル',
     share_send: '送信',
+    share_load: '読み込む',
     share_pick: '送る項目',
     receipt_label: '領収書',
     share_failed: '日記の画像を作れませんでした。もう一度共有してください。',
@@ -357,6 +361,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '编辑',
     cancel: '取消',
     share_send: '发送',
+    share_load: '加载',
     share_pick: '要发送的内容',
     receipt_label: '收据',
     share_failed: '没能生成日记图片。请重新分享。',
@@ -440,6 +445,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: '編輯',
     cancel: '取消',
     share_send: '傳送',
+    share_load: '載入',
     share_pick: '要傳送的內容',
     receipt_label: '收據',
     share_failed: '沒能產生日記圖片。請重新分享。',
@@ -523,6 +529,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Editar',
     cancel: 'Cancelar',
     share_send: 'Enviar',
+    share_load: 'Preparar',
     share_pick: 'Qué incluir',
     receipt_label: 'Recibo',
     share_failed: 'No se pudieron preparar las imágenes. Vuelve a compartir.',
@@ -607,6 +614,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Modifier',
     cancel: 'Annuler',
     share_send: 'Envoyer',
+    share_load: 'Préparer',
     share_pick: 'Éléments à envoyer',
     receipt_label: 'Reçu',
     share_failed: 'Impossible de préparer les images. Partagez à nouveau.',
@@ -691,6 +699,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Bearbeiten',
     cancel: 'Abbrechen',
     share_send: 'Senden',
+    share_load: 'Vorbereiten',
     share_pick: 'Inhalte',
     receipt_label: 'Beleg',
     share_failed: 'Bilder konnten nicht erstellt werden. Bitte erneut teilen.',
@@ -775,6 +784,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Modifica',
     cancel: 'Annulla',
     share_send: 'Invia',
+    share_load: 'Prepara',
     share_pick: 'Cosa includere',
     receipt_label: 'Scontrino',
     share_failed: 'Impossibile preparare le immagini. Condividi di nuovo.',
@@ -859,6 +869,7 @@ const td: Record<LangCode, TravelDiaryTranslations> = {
     edit: 'Editar',
     cancel: 'Cancelar',
     share_send: 'Enviar',
+    share_load: 'Preparar',
     share_pick: 'O que incluir',
     receipt_label: 'Recibo',
     share_failed: 'Não foi possível preparar as imagens. Compartilhe de novo.',
