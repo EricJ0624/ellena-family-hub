@@ -21,7 +21,11 @@ import type {
 import { intlLocaleForLang } from '@/lib/language-fonts';
 import { parseShowMap, type TravelDiaryEntry } from '@/lib/modules/travel-planner/diary-types';
 import { buildUnifiedItineraries } from '@/lib/modules/travel-planner/unified-itinerary';
-import { buildDiaryTimelineSlots, buildHiddenDiarySlots } from '@/lib/modules/travel-planner/diary-timeline';
+import {
+  buildDiaryTimelineSlots,
+  buildHiddenDiarySlots,
+  type DiaryTimelineSlot,
+} from '@/lib/modules/travel-planner/diary-timeline';
 import { canWriteDiary } from '@/lib/modules/travel-planner/diary-eligibility';
 import { listAttachments, type UploadedAttachment } from '@/lib/feature-attachments-client';
 import { DiaryEntryCard } from '@/app/features/travel-diary/components/DiaryEntryCard';
@@ -29,12 +33,41 @@ import { DiaryHiddenSlotList } from '@/app/features/travel-diary/components/Diar
 import { DiaryHorizontalPager } from '@/app/features/travel-diary/components/DiaryHorizontalPager';
 import { TravelFieldRecordHost } from '@/app/features/travel-planner/components/TravelFieldRecordHost';
 import { getTravelTranslation } from '@/lib/translations/travel';
-import { captureElementToJpeg } from '@/lib/share/capture-element';
+import { captureElementToJpeg, waitForElementImages } from '@/lib/share/capture-element';
 import { shareButtonLabel, shareResult } from '@/lib/share/share-result';
 import { buildSharePlaceStaticMapUrl, fetchShareStaticMapBlobUrl } from '@/lib/share/share-static-map';
 
 const API = '/api/v1/travel';
 const VIEW_MODE_KEY = 'ellena-travel-diary-view';
+
+type ShareParts = { photos: boolean; map: boolean; receipts: boolean; amount: boolean };
+
+const SHARE_PARTS_ALL: ShareParts = { photos: true, map: true, receipts: true, amount: true };
+
+function ShareOption({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-4 w-4 accent-violet-600"
+      />
+      {label}
+    </label>
+  );
+}
 
 function localTodayYmd(): string {
   const d = new Date();
@@ -112,6 +145,8 @@ export function TravelDiaryPageContent({
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareMapBlobs, setShareMapBlobs] = useState<Record<string, string>>({});
   const [shareReady, setShareReady] = useState(false);
+  const [shareTargets, setShareTargets] = useState<DiaryTimelineSlot[] | null>(null);
+  const [shareInclude, setShareInclude] = useState<ShareParts>(SHARE_PARTS_ALL);
   const shareFilesRef = useRef<File[] | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingTitle, setEditingTitle] = useState(false);
@@ -281,17 +316,19 @@ export function TravelDiaryPageContent({
     });
 
   const captureVisibleSlots = useCallback(
-    async (slots: typeof timelineSlots) => {
+    async (slots: DiaryTimelineSlot[], parts: ShareParts) => {
       if (!trip || shareBusy || slots.length === 0) return;
       setShareBusy(true);
       setShareError(null);
       shareFilesRef.current = null;
+      setShareReady(false);
       const createdBlobs: string[] = [];
       try {
         const captured: File[] = [];
         for (const slot of slots) {
           let mapBlob: string | null = null;
           if (
+            parts.map &&
             parseShowMap(slot.entry?.show_map) &&
             slot.latitude != null &&
             slot.longitude != null
@@ -305,11 +342,17 @@ export function TravelDiaryPageContent({
             if (mapBlob) createdBlobs.push(mapBlob);
           }
           flushSync(() => {
+            setShareInclude(parts);
             setShareSlotKey(slot.key);
             setShareMapBlobs(mapBlob ? { [slot.key]: mapBlob } : {});
           });
           await waitFrames();
           const el = cardRefs.current[slot.key];
+          if (el) {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            await waitFrames();
+            await waitForElementImages(el);
+          }
           const file = el
             ? await captureElementToJpeg(el, `${trip.title}-${slot.day_date}-${slot.title}`)
             : null;
@@ -338,6 +381,28 @@ export function TravelDiaryPageContent({
     [t, trip, shareBusy],
   );
 
+  const openShare = (slots: DiaryTimelineSlot[]) => {
+    if (shareBusy || slots.length === 0) return;
+    shareFilesRef.current = null;
+    setShareReady(false);
+    setShareError(null);
+    setShareInclude(SHARE_PARTS_ALL);
+    setShareTargets(slots);
+  };
+
+  const closeShare = () => {
+    if (shareBusy) return;
+    shareFilesRef.current = null;
+    setShareReady(false);
+    setShareTargets(null);
+  };
+
+  const toggleSharePart = (key: keyof ShareParts, next: boolean) => {
+    shareFilesRef.current = null;
+    setShareReady(false);
+    setShareInclude((prev) => ({ ...prev, [key]: next }));
+  };
+
   const sendPreparedShare = async () => {
     const files = shareFilesRef.current;
     if (!trip || shareBusy || !files?.length) return;
@@ -355,6 +420,7 @@ export function TravelDiaryPageContent({
         const next = rest.length > 0 ? rest : null;
         shareFilesRef.current = next;
         setShareReady(Boolean(next));
+        if (!next) setShareTargets(null);
         return;
       }
       shareFilesRef.current = files;
@@ -748,13 +814,14 @@ export function TravelDiaryPageContent({
         entryPhotos={entryPhotos}
         fitFrame={shareSlotKey === slot.key ? false : viewMode === 'horizontal'}
         shareCapture={shareSlotKey === slot.key}
+        shareInclude={shareSlotKey === slot.key ? shareInclude : undefined}
         shareMapSrc={shareMapBlobs[slot.key] ?? null}
         shareBusy={shareBusy}
         captureRef={(el) => {
           cardRefs.current[slot.key] = el;
         }}
         onShare={() => {
-          void captureVisibleSlots([slot]);
+          openShare([slot]);
         }}
         tripCurrency={tripCurrency}
         moneyLocale={moneyLocale}
@@ -1023,7 +1090,7 @@ export function TravelDiaryPageContent({
             <button
               type="button"
               onClick={() => {
-                void captureVisibleSlots(timelineSlots);
+                openShare(timelineSlots);
               }}
               disabled={shareBusy}
               className={[
@@ -1302,7 +1369,16 @@ export function TravelDiaryPageContent({
             </div>
           ) : null}
           {timelineSlots.length > 0 ? (
-            <DiaryHorizontalPager layout={viewMode} label={t('view_horizontal')} isDark={isDarkPage}>
+            <DiaryHorizontalPager
+              layout={viewMode}
+              label={t('view_horizontal')}
+              isDark={isDarkPage}
+              pinIndex={
+                shareSlotKey
+                  ? timelineSlots.findIndex((slot) => slot.key === shareSlotKey)
+                  : null
+              }
+            >
               {timelineSlots.map((slot) => renderSlotCard(slot))}
             </DiaryHorizontalPager>
           ) : null}
@@ -1318,34 +1394,60 @@ export function TravelDiaryPageContent({
           </>
         )}
       </div>
-      {shareReady ? (
+      {shareTargets ? (
         <div
           className="fixed inset-0 z-[1210] flex items-end justify-center bg-black/40 p-4 sm:items-center"
-          onClick={() => {
-            if (shareBusy) return;
-            shareFilesRef.current = null;
-            setShareReady(false);
-          }}
+          onClick={closeShare}
         >
           <div
             className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
+            <p className="m-0 text-sm font-medium text-slate-800">{t('share_pick')}</p>
+            <div className="mt-3 flex flex-col gap-2">
+              <ShareOption
+                label={t('photos_label')}
+                checked={shareInclude.photos}
+                disabled={shareBusy}
+                onChange={(next) => toggleSharePart('photos', next)}
+              />
+              <ShareOption
+                label={t('map_label')}
+                checked={shareInclude.map}
+                disabled={shareBusy}
+                onChange={(next) => toggleSharePart('map', next)}
+              />
+              <ShareOption
+                label={t('receipt_label')}
+                checked={shareInclude.receipts}
+                disabled={shareBusy}
+                onChange={(next) => toggleSharePart('receipts', next)}
+              />
+              <ShareOption
+                label={t('expense_label')}
+                checked={shareInclude.amount}
+                disabled={shareBusy}
+                onChange={(next) => toggleSharePart('amount', next)}
+              />
+            </div>
             <button
               type="button"
               disabled={shareBusy}
-              onClick={() => void sendPreparedShare()}
-              className="inline-flex w-full cursor-pointer items-center justify-center rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-60"
+              onClick={() => {
+                if (shareReady && shareFilesRef.current?.length) {
+                  void sendPreparedShare();
+                  return;
+                }
+                void captureVisibleSlots(shareTargets, shareInclude);
+              }}
+              className="mt-4 inline-flex w-full cursor-pointer items-center justify-center rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-60"
             >
               {shareBusy ? t('loading') : t('share_send')}
             </button>
             <button
               type="button"
               disabled={shareBusy}
-              onClick={() => {
-                setShareReady(false);
-                shareFilesRef.current = null;
-              }}
+              onClick={closeShare}
               className="mt-2 inline-flex w-full cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             >
               {t('cancel')}

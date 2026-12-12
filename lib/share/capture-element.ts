@@ -2,19 +2,26 @@
 
 import html2canvas from 'html2canvas-pro';
 
-function waitImage(img: HTMLImageElement, ms = 4000): Promise<void> {
-  if (img.complete) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      window.clearTimeout(timer);
-      img.removeEventListener('load', done);
-      img.removeEventListener('error', done);
-      resolve();
-    };
-    const timer = window.setTimeout(done, ms);
-    img.addEventListener('load', done);
-    img.addEventListener('error', done);
-  });
+async function waitImage(img: HTMLImageElement, ms = 8000): Promise<void> {
+  if (!img.complete) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        window.clearTimeout(timer);
+        img.removeEventListener('load', done);
+        img.removeEventListener('error', done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, ms);
+      img.addEventListener('load', done);
+      img.addEventListener('error', done);
+    });
+  }
+  if (img.naturalWidth <= 0) return;
+  try {
+    await img.decode();
+  } catch {
+    /* 깨진 그림은 빈 칸으로 두고 캡처는 계속한다 */
+  }
 }
 
 export async function waitForElementImages(root: HTMLElement): Promise<void> {

@@ -6,6 +6,8 @@ type Props = {
   layout: 'vertical' | 'horizontal';
   label: string;
   isDark: boolean;
+  /** 공유 캡처 중 이 장을 화면 가운데로 두고, 다른 장처럼 비활성 처리하지 않는다. */
+  pinIndex?: number | null;
   children: React.ReactNode;
 };
 
@@ -62,7 +64,7 @@ type Drag = {
   scroller: HTMLElement | null;
 };
 
-export function DiaryHorizontalPager({ layout, label, isDark, children }: Props) {
+export function DiaryHorizontalPager({ layout, label, isDark, pinIndex = null, children }: Props) {
   const horizontal = layout === 'horizontal';
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -71,6 +73,19 @@ export function DiaryHorizontalPager({ layout, label, isDark, children }: Props)
   const [index, setIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
   const slides = React.Children.toArray(children);
+  const pinned = pinIndex != null && pinIndex >= 0 && pinIndex < slides.length ? pinIndex : null;
+  const active = pinned != null ? pinned : index;
+
+  useEffect(() => {
+    if (!horizontal || pinned == null) return;
+    const el = scrollerRef.current;
+    const slide = el?.children.item(pinned) as HTMLElement | null;
+    if (!el || !slide) return;
+    const elRect = el.getBoundingClientRect();
+    const slideRect = slide.getBoundingClientRect();
+    const delta = slideRect.left - elRect.left - (el.clientWidth - slide.clientWidth) / 2;
+    el.scrollTo({ left: Math.max(0, el.scrollLeft + delta), behavior: 'auto' });
+  }, [horizontal, pinned, slides.length]);
 
   const syncIndex = () => {
     if (gestureActiveRef.current) return;
@@ -164,7 +179,7 @@ export function DiaryHorizontalPager({ layout, label, isDark, children }: Props)
         <p
           className={['mb-3 text-center text-sm tabular-nums', isDark ? 'text-slate-300' : 'text-slate-500'].join(' ')}
         >
-          {slides.length === 0 ? '0 / 0' : `${index + 1} / ${slides.length}`}
+          {slides.length === 0 ? '0 / 0' : `${active + 1} / ${slides.length}`}
         </p>
       ) : null}
       <div
@@ -262,9 +277,9 @@ export function DiaryHorizontalPager({ layout, label, isDark, children }: Props)
               horizontal
                 ? 'flex h-[min(70dvh,38rem)] w-[88%] shrink-0 snap-center flex-col overflow-hidden [&>div]:h-full [&>div]:min-h-0'
                 : 'w-full',
-              horizontal && (dragging || i !== index) ? 'pointer-events-none select-none' : '',
+              horizontal && (dragging || i !== active) ? 'pointer-events-none select-none' : '',
             ].join(' ')}
-            inert={horizontal && (dragging || i !== index) ? true : undefined}
+            inert={horizontal && (dragging || i !== active) ? true : undefined}
           >
             {child}
           </div>

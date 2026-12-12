@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import type { UploadedAttachment } from '@/lib/feature-attachments-client';
 import type { DiaryCollageStyle, PhotoFocusMap } from '@/lib/modules/travel-planner/diary-collage';
 import { COLLAGE_SLOT_COUNT, objectPositionCss } from '@/lib/modules/travel-planner/diary-collage';
@@ -74,7 +74,8 @@ function panoramaClass(count: number): string {
   return 'aspect-[5/3]';
 }
 
-function photoSrc(attachment: UploadedAttachment): string {
+function photoSrc(attachment: UploadedAttachment, fullSize = false): string {
+  if (fullSize) return attachment.image_url || attachment.thumbnail_url || '';
   return attachment.thumbnail_url || attachment.image_url || '';
 }
 
@@ -82,12 +83,17 @@ function CollagePhoto({
   attachment,
   photoFocus,
   className,
+  fullSize = false,
 }: {
   attachment: UploadedAttachment;
   photoFocus?: PhotoFocusMap;
   className: string;
+  fullSize?: boolean;
 }) {
-  const [src, setSrc] = useState(() => photoSrc(attachment));
+  const [src, setSrc] = useState(() => photoSrc(attachment, fullSize));
+  useLayoutEffect(() => {
+    setSrc(photoSrc(attachment, fullSize));
+  }, [attachment, fullSize]);
   return (
     <img
       src={src}
@@ -136,6 +142,7 @@ export function DiaryPhotoCollage({
   onOpen,
   onSelectPhoto,
   photoFocus,
+  fullSize = false,
 }: {
   photos: UploadedAttachment[];
   style: DiaryCollageStyle;
@@ -143,6 +150,8 @@ export function DiaryPhotoCollage({
   onOpen: () => void;
   onSelectPhoto?: (attachment: UploadedAttachment) => void;
   photoFocus?: PhotoFocusMap;
+  /** 공유 캡처 때 썸네일 대신 원본을 그린다. */
+  fullSize?: boolean;
 }) {
   const count = Math.min(Math.max(photos.length, 0), COLLAGE_SLOT_COUNT);
   if (count === 0) {
@@ -165,11 +174,21 @@ export function DiaryPhotoCollage({
   const frameFor = (attachment: UploadedAttachment) =>
     isPostal ? (
       <div className="h-full w-full bg-white p-[4px] pb-5 shadow-[0_4px_10px_rgba(30,27,75,0.1)]">
-        <CollagePhoto attachment={attachment} photoFocus={photoFocus} className="h-full w-full object-cover" />
+        <CollagePhoto
+          attachment={attachment}
+          photoFocus={photoFocus}
+          fullSize={fullSize}
+          className="h-full w-full object-cover"
+        />
       </div>
     ) : (
       <div className="h-full w-full overflow-hidden rounded-[2px] bg-zinc-950 p-[3px] shadow-[0_4px_10px_rgba(15,23,42,0.16)]">
-        <CollagePhoto attachment={attachment} photoFocus={photoFocus} className="h-full w-full object-cover" />
+        <CollagePhoto
+          attachment={attachment}
+          photoFocus={photoFocus}
+          fullSize={fullSize}
+          className="h-full w-full object-cover"
+        />
       </div>
     );
 

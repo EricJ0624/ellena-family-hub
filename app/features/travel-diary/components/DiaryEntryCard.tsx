@@ -147,6 +147,8 @@ type Props = {
   fitFrame?: boolean;
   /** 공유 JPG 캡처. 편집·삭제·공유 버튼을 숨기고 지도를 그림으로 넣는다. */
   shareCapture?: boolean;
+  /** 캡처 중에만 적용. 체크된 항목만 그림에 남긴다. */
+  shareInclude?: { photos: boolean; map: boolean; receipts: boolean; amount: boolean };
   shareMapSrc?: string | null;
   onShare?: () => void;
   shareBusy?: boolean;
@@ -253,6 +255,7 @@ export function DiaryEntryCard({
   entryPhotos = null,
   fitFrame = false,
   shareCapture = false,
+  shareInclude,
   shareMapSrc = null,
   onShare,
   shareBusy = false,
@@ -980,8 +983,13 @@ export function DiaryEntryCard({
     ? true
     : canShowDiaryPlaceMap(placeRef, slot.source_kind);
   const displayMap = showMapPref && canShowMap;
+  const includePhotos = !shareCapture || (shareInclude?.photos ?? true);
+  const includeMap = !shareCapture || (shareInclude?.map ?? true);
+  const includeReceipts = !shareCapture || (shareInclude?.receipts ?? true);
+  const includeAmount = !shareCapture || (shareInclude?.amount ?? true);
+  const viewMap = displayMap && includeMap;
   const showRatingBlock = Boolean(slot.source_kind) && (rating != null || isRevisit);
-  const showLeftMeta = selectedMoods.length > 0 || (displayMap && showRatingBlock);
+  const viewLeftMeta = selectedMoods.length > 0 || (viewMap && showRatingBlock);
   const expenseText = hasSavedExpense
     ? `${labels.expense_label} ${formatMoneyAmount(savedExpenseAmount, currencyCode, moneyLocale)}`
     : null;
@@ -1030,12 +1038,13 @@ export function DiaryEntryCard({
         ) : null}
       </div>
 
-      {attachments.length > 0 ? (
+      {includePhotos && attachments.length > 0 ? (
         <DiaryPhotoCollage
           photos={visiblePhotos}
           style={collageStyle}
           photosLabel={labels.photos_label}
           photoFocus={photoFocus}
+          fullSize={shareCapture}
           onOpen={() => {
             setGalleryZoomId(null);
             setGalleryOpen(true);
@@ -1064,7 +1073,7 @@ export function DiaryEntryCard({
             </p>
           ) : null}
 
-          {showLeftMeta || displayMap ? (
+          {viewLeftMeta || viewMap ? (
             <div className={`flex items-stretch gap-2 overflow-hidden${note.trim() ? ' mt-2' : ' mt-3'}`}>
               <div
                 className={[
@@ -1090,7 +1099,7 @@ export function DiaryEntryCard({
                   </div>
                 ) : null}
 
-                {displayMap && showRatingBlock ? (
+                {viewMap && showRatingBlock ? (
                   <>
                     {rating != null && (
                       <div
@@ -1118,7 +1127,7 @@ export function DiaryEntryCard({
                   </>
                 ) : null}
               </div>
-              {displayMap ? (
+              {viewMap ? (
                 shareCapture && shareMapSrc ? (
                   <FamilyLogShareMapImage src={shareMapSrc} />
                 ) : shareCapture ? null : routeTrackId ? (
@@ -1130,7 +1139,7 @@ export function DiaryEntryCard({
             </div>
           ) : null}
 
-          {!displayMap && showRatingBlock ? (
+          {!viewMap && showRatingBlock ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {rating != null && (
                 <div
@@ -1158,16 +1167,16 @@ export function DiaryEntryCard({
             </div>
           ) : null}
 
-          {expenseText || receipts.length > 0 || !shareCapture ? (
+          {(includeAmount && expenseText) || (includeReceipts && receipts.length > 0) || !shareCapture ? (
             <div className="mt-3 flex items-start gap-3">
               <div className="min-w-0 flex-1">
-                {expenseText ? (
+                {includeAmount && expenseText ? (
                   <div className={['text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
                     {expenseText}
                   </div>
                 ) : null}
-                {receipts.length > 0 ? (
-                  <div className={`grid grid-cols-4 gap-2${expenseText ? ' mt-2' : ''}`}>
+                {includeReceipts && receipts.length > 0 ? (
+                  <div className={`grid grid-cols-4 gap-2${includeAmount && expenseText ? ' mt-2' : ''}`}>
                     {receipts.map((att) => {
                       const src = shareCapture
                         ? att.image_url || att.thumbnail_url
