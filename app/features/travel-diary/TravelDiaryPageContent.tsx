@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -44,22 +44,6 @@ function localTodayYmd(): string {
 }
 
 const SHARE_BATCH = 8;
-
-function groupDiarySlotsByDay<T extends { day_date: string }>(slots: T[]): { date: string; slots: T[] }[] {
-  const days: { date: string; slots: T[] }[] = [];
-  const index = new Map<string, number>();
-  for (const slot of slots) {
-    const date = slot.day_date;
-    let i = index.get(date);
-    if (i == null) {
-      i = days.length;
-      index.set(date, i);
-      days.push({ date, slots: [] });
-    }
-    days[i]!.slots.push(slot);
-  }
-  return days;
-}
 
 type DiaryViewMode = 'vertical' | 'horizontal';
 
@@ -124,15 +108,12 @@ export function TravelDiaryPageContent({
   const [loading, setLoading] = useState(true);
   const [hidingAll, setHidingAll] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
-  const [shareCapturing, setShareCapturing] = useState(false);
-  const [shareCaptureDate, setShareCaptureDate] = useState<string | null>(null);
+  const [shareSlotKey, setShareSlotKey] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareMapBlobs, setShareMapBlobs] = useState<Record<string, string>>({});
-  const [shareFiles, setShareFiles] = useState<File[] | null>(null);
   const [shareReady, setShareReady] = useState(false);
   const shareFilesRef = useRef<File[] | null>(null);
-  shareFilesRef.current = shareFiles;
-  const dayCaptureRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [savingTitle, setSavingTitle] = useState(false);
@@ -294,106 +275,68 @@ export function TravelDiaryPageContent({
     return buildHiddenDiarySlots(unifiedItems, hiddenEntries);
   }, [planner, unifiedItems, hiddenEntries]);
 
-  const shareDiary = useCallback(async () => {
-    if (!trip || shareBusy) return;
-    setShareBusy(true);
-    setShareError(null);
-    const createdBlobs: string[] = [];
-    const raceTimeout = <T,>(work: Promise<T>, ms: number) => {
-      return new Promise<T | null>((resolve) => {
-        const timer = window.setTimeout(() => resolve(null), ms);
-        void work.then(
-          (value) => {
-            window.clearTimeout(timer);
-            resolve(value);
-          },
-          () => {
-            window.clearTimeout(timer);
-            resolve(null);
-          },
-        );
-      });
-    };
-    const waitFrames = () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      });
-    try {
-      let files = shareFiles;
-      if (!files || files.length === 0) {
-        const days = groupDiarySlotsByDay(timelineSlots);
-        const blobs: Record<string, string> = {};
-        const mapJobs = days.flatMap((day) => day.slots).filter((slot) => {
-          if (!parseShowMap(slot.entry?.show_map)) return false;
-          return slot.latitude != null && slot.longitude != null;
-        });
-        const loadMap = async (slot: (typeof mapJobs)[number]) => {
-          for (let attempt = 0; attempt < 3; attempt += 1) {
-            const blob = await raceTimeout(
-              fetchShareStaticMapBlobUrl(
-                buildSharePlaceStaticMapUrl({
-                  latitude: slot.latitude as number,
-                  longitude: slot.longitude as number,
-                }),
-              ),
-              8000,
+  const waitFrames = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+
+  const captureVisibleSlots = useCallback(
+    async (slots: typeof timelineSlots) => {
+      if (!trip || shareBusy || slots.length === 0) return;
+      setShareBusy(true);
+      setShareError(null);
+      shareFilesRef.current = null;
+      const createdBlobs: string[] = [];
+      try {
+        const captured: File[] = [];
+        for (const slot of slots) {
+          let mapBlob: string | null = null;
+          if (
+            parseShowMap(slot.entry?.show_map) &&
+            slot.latitude != null &&
+            slot.longitude != null
+          ) {
+            mapBlob = await fetchShareStaticMapBlobUrl(
+              buildSharePlaceStaticMapUrl({
+                latitude: slot.latitude,
+                longitude: slot.longitude,
+              }),
             );
-            if (blob) return blob;
+            if (mapBlob) createdBlobs.push(mapBlob);
           }
-          return null;
-        };
-        await Promise.all(
-          mapJobs.map(async (slot) => {
-            const blob = await loadMap(slot);
-            if (!blob) return;
-            blobs[slot.key] = blob;
-            createdBlobs.push(blob);
-          }),
-        );
-        const mountCapture = async (date: string) => {
-          dayCaptureRefs.current = {};
           flushSync(() => {
-            setShareMapBlobs(blobs);
-            setShareCaptureDate(date);
-            setShareCapturing(true);
+            setShareSlotKey(slot.key);
+            setShareMapBlobs(mapBlob ? { [slot.key]: mapBlob } : {});
           });
           await waitFrames();
-        };
-        const captured: File[] = [];
-        for (const day of days) {
-          let file: File | null = null;
-          for (let attempt = 0; attempt < 3 && !file; attempt += 1) {
-            await mountCapture(day.date);
-            const el = dayCaptureRefs.current[day.date];
-            if (!el) continue;
-            file = await raceTimeout(captureElementToJpeg(el, `${trip.title}-${day.date}`), 25000);
+          const el = cardRefs.current[slot.key];
+          const file = el
+            ? await captureElementToJpeg(el, `${trip.title}-${slot.day_date}-${slot.title}`)
+            : null;
+          flushSync(() => {
+            setShareSlotKey(null);
+            setShareMapBlobs({});
+          });
+          if (!file) {
+            setShareError(t('share_failed'));
+            return;
           }
-          flushSync(() => setShareCapturing(false));
-          if (!file) break;
           captured.push(file);
         }
-        flushSync(() => {
-          setShareCapturing(false);
-          setShareCaptureDate(null);
-          setShareMapBlobs({});
-        });
-        if (captured.length !== days.length) {
-          setShareError(t('share_failed'));
-          return;
-        }
-        files = captured;
+        shareFilesRef.current = captured;
+        setShareReady(true);
+      } catch (err) {
+        console.error('[travel-diary] share:', err);
+        setShareError(t('share_failed'));
+      } finally {
+        setShareSlotKey(null);
+        setShareMapBlobs({});
+        createdBlobs.forEach((url) => URL.revokeObjectURL(url));
+        setShareBusy(false);
       }
-      if (!files.length) return;
-      setShareFiles(files);
-      shareFilesRef.current = files;
-      setShareReady(true);
-    } catch (err) {
-      console.error('[travel-diary] share:', err);
-    } finally {
-      createdBlobs.forEach((url) => URL.revokeObjectURL(url));
-      setShareBusy(false);
-    }
-  }, [t, trip, shareBusy, shareFiles, timelineSlots]);
+    },
+    [t, trip, shareBusy],
+  );
 
   const sendPreparedShare = async () => {
     const files = shareFilesRef.current;
@@ -410,12 +353,11 @@ export function TravelDiaryPageContent({
       });
       if (result === 'shared' || result === 'copied' || result === 'downloaded') {
         const next = rest.length > 0 ? rest : null;
-        setShareFiles(next);
         shareFilesRef.current = next;
         setShareReady(Boolean(next));
         return;
       }
-      setShareFiles(files);
+      shareFilesRef.current = files;
       setShareReady(true);
     } catch (err) {
       console.error('[travel-diary] share:', err);
@@ -784,10 +726,7 @@ export function TravelDiaryPageContent({
     await loadAll();
   };
 
-  const renderSlotCard = (
-    slot: (typeof timelineSlots)[number],
-    extras?: { shareCapture?: boolean; shareMapSrc?: string | null; fitFrame?: boolean },
-  ) => {
+  const renderSlotCard = (slot: (typeof timelineSlots)[number]) => {
     const fb =
       slot.source_kind && slot.source_id
         ? feedbackBySource.get(`${slot.source_kind}:${slot.source_id}`) ?? null
@@ -807,9 +746,16 @@ export function TravelDiaryPageContent({
         feedback={fb}
         linkedExpense={linkedExpense}
         entryPhotos={entryPhotos}
-        fitFrame={extras?.fitFrame ?? viewMode === 'horizontal'}
-        shareCapture={extras?.shareCapture}
-        shareMapSrc={extras?.shareMapSrc}
+        fitFrame={shareSlotKey === slot.key ? false : viewMode === 'horizontal'}
+        shareCapture={shareSlotKey === slot.key}
+        shareMapSrc={shareMapBlobs[slot.key] ?? null}
+        shareBusy={shareBusy}
+        captureRef={(el) => {
+          cardRefs.current[slot.key] = el;
+        }}
+        onShare={() => {
+          void captureVisibleSlots([slot]);
+        }}
         tripCurrency={tripCurrency}
         moneyLocale={moneyLocale}
         labels={{
@@ -864,6 +810,7 @@ export function TravelDiaryPageContent({
           hide: t('hide'),
           hide_failed: t('hide_failed'),
           hide_confirm: t('hide_confirm'),
+          share: shareButtonLabel(lang),
         }}
         onSave={(p) => saveSlot(slot, p)}
         onCollageSave={saveCollage}
@@ -1076,11 +1023,7 @@ export function TravelDiaryPageContent({
             <button
               type="button"
               onClick={() => {
-                if (shareFilesRef.current?.length) {
-                  setShareReady(true);
-                  return;
-                }
-                void shareDiary();
+                void captureVisibleSlots(timelineSlots);
               }}
               disabled={shareBusy}
               className={[
@@ -1380,6 +1323,7 @@ export function TravelDiaryPageContent({
           className="fixed inset-0 z-[1210] flex items-end justify-center bg-black/40 p-4 sm:items-center"
           onClick={() => {
             if (shareBusy) return;
+            shareFilesRef.current = null;
             setShareReady(false);
           }}
         >
@@ -1400,7 +1344,6 @@ export function TravelDiaryPageContent({
               disabled={shareBusy}
               onClick={() => {
                 setShareReady(false);
-                setShareFiles(null);
                 shareFilesRef.current = null;
               }}
               className="mt-2 inline-flex w-full cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
@@ -1410,36 +1353,6 @@ export function TravelDiaryPageContent({
           </div>
         </div>
       ) : null}
-      {shareCapturing && typeof document !== 'undefined'
-        ? createPortal(
-            <div className="pointer-events-none fixed left-[-12000px] top-0 z-[-1] w-[420px] bg-white p-3">
-              {groupDiarySlotsByDay(timelineSlots)
-                .filter((day) => day.date === shareCaptureDate)
-                .map((day) => (
-                  <div
-                    key={day.date}
-                    ref={(el) => {
-                      dayCaptureRefs.current[day.date] = el;
-                    }}
-                    className="mb-4 bg-white p-2"
-                  >
-                    <p className="m-0 mb-1 text-base font-bold text-slate-800">{trip?.title}</p>
-                    <p className="m-0 mb-3 text-sm text-slate-500">{day.date}</p>
-                    <div className="flex flex-col gap-3">
-                      {day.slots.map((slot) =>
-                        renderSlotCard(slot, {
-                          shareCapture: true,
-                          shareMapSrc: shareMapBlobs[slot.key] ?? null,
-                          fitFrame: false,
-                        }),
-                      )}
-                    </div>
-                  </div>
-                ))}
-            </div>,
-            document.body,
-          )
-        : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, Star, Trash2 } from 'lucide-react';
+import { Pencil, Share2, Star, Trash2 } from 'lucide-react';
 import type { DiaryTimelineSlot } from '@/lib/modules/travel-planner/diary-timeline';
 import type { TravelExpense, TravelPlaceFeedback } from '@/lib/modules/travel-planner/types';
 import { formatMoneyAmount } from '@/lib/format-currency';
@@ -88,6 +88,7 @@ type Labels = {
   save_disabled_photo_focus: string;
   save_disabled_saving: string;
   edit: string;
+  share: string;
   cancel: string;
   save_failed: string;
   upload_failed: string;
@@ -144,9 +145,12 @@ type Props = {
   entryPhotos?: Map<string, UploadedAttachment[]> | null;
   /** 가로 보기: 카드 높이에 맞춰 내용을 줄이고 안쪽 스크롤은 쓰지 않는다. */
   fitFrame?: boolean;
-  /** 공유 JPG 캡처. 편집·삭제 버튼을 숨기고 지도를 그림으로 넣는다. */
+  /** 공유 JPG 캡처. 편집·삭제·공유 버튼을 숨기고 지도를 그림으로 넣는다. */
   shareCapture?: boolean;
   shareMapSrc?: string | null;
+  onShare?: () => void;
+  shareBusy?: boolean;
+  captureRef?: (el: HTMLDivElement | null) => void;
 };
 
 function FrameFit({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
@@ -250,6 +254,9 @@ export function DiaryEntryCard({
   fitFrame = false,
   shareCapture = false,
   shareMapSrc = null,
+  onShare,
+  shareBusy = false,
+  captureRef,
 }: Props) {
   const { uiTheme } = useGroup();
   const isFamilyTheme = uiTheme === 'kids_friendly';
@@ -981,6 +988,7 @@ export function DiaryEntryCard({
 
   return (
     <div
+      ref={captureRef}
       className={[
         'rounded-2xl p-4',
         fitFrame ? 'flex h-full min-h-0 flex-col overflow-hidden' : '',
@@ -1186,6 +1194,17 @@ export function DiaryEntryCard({
               </div>
               {shareCapture ? null : (
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {onShare ? (
+                    <button
+                      type="button"
+                      disabled={shareBusy}
+                      onClick={onShare}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      {labels.share}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => setMode('edit')}
