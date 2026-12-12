@@ -11,6 +11,7 @@ export type AdminTranslations = {
   tab_groups: string;
   tab_group_admin: string;
   tab_announcements: string;
+  tab_beta: string;
   tab_support: string;
   tab_access_requests: string;
   tab_audit_log: string;
@@ -237,6 +238,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: '그룹 목록',
     tab_group_admin: '그룹 관리',
     tab_announcements: '공지 관리',
+    tab_beta: '베타 관리',
     tab_support: '전체 문의',
     tab_access_requests: '접근 요청 관리',
     tab_audit_log: '감사 로그',
@@ -459,6 +461,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'Groups',
     tab_group_admin: 'Group admin',
     tab_announcements: 'Announcements',
+    tab_beta: 'Beta',
     tab_support: 'Support',
     tab_access_requests: 'Access requests',
     tab_audit_log: 'Audit log',
@@ -681,6 +684,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'グループ一覧',
     tab_group_admin: 'グループ管理',
     tab_announcements: 'お知らせ',
+    tab_beta: 'ベータ',
     tab_support: 'お問い合わせ',
     tab_access_requests: 'アクセス申請',
     tab_audit_log: '監査ログ',
@@ -903,6 +907,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: '群组列表',
     tab_group_admin: '群组管理',
     tab_announcements: '公告',
+    tab_beta: '测试版',
     tab_support: '工单',
     tab_access_requests: '访问请求',
     tab_audit_log: '审计日志',
@@ -1125,6 +1130,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: '群組列表',
     tab_group_admin: '群組管理',
     tab_announcements: '公告',
+    tab_beta: '測試版',
     tab_support: '工單',
     tab_access_requests: '存取請求',
     tab_audit_log: '稽核紀錄',
@@ -1347,6 +1353,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'Grupos',
     tab_group_admin: 'Administrador de grupo',
     tab_announcements: 'Anuncios',
+    tab_beta: 'Beta',
     tab_support: 'Apoyo',
     tab_access_requests: 'Solicitudes de acceso',
     tab_audit_log: 'Registro de auditoría',
@@ -1569,6 +1576,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'Groupes',
     tab_group_admin: 'Administrateur de groupe',
     tab_announcements: 'Annonces',
+    tab_beta: 'Bêta',
     tab_support: 'Soutien',
     tab_access_requests: 'Demandes d\'accès',
     tab_audit_log: 'Journal d\'audit',
@@ -1791,6 +1799,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'Gruppen',
     tab_group_admin: 'Gruppenadministrator',
     tab_announcements: 'Ankündigungen',
+    tab_beta: 'Beta',
     tab_support: 'Unterstützung',
     tab_access_requests: 'Zugriffsanfragen',
     tab_audit_log: 'Audit-Protokoll',
@@ -2013,6 +2022,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'Gruppi',
     tab_group_admin: 'Amministratore del gruppo',
     tab_announcements: 'Annunci',
+    tab_beta: 'Beta',
     tab_support: 'Supporto',
     tab_access_requests: 'Richieste di accesso',
     tab_audit_log: 'Registro di controllo',
@@ -2235,6 +2245,7 @@ const admin: Record<LangCode, AdminTranslations> = {
     tab_groups: 'Grupos',
     tab_group_admin: 'Administração de grupo',
     tab_announcements: 'Anúncios',
+    tab_beta: 'Beta',
     tab_support: 'Suporte',
     tab_access_requests: 'Solicitações de acesso',
     tab_audit_log: 'Registro de auditoria',

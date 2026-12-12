@@ -39,7 +39,8 @@ import {
   Download,
   PiggyBank,
   Ban,
-  Clapperboard
+  Clapperboard,
+  Rocket
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { GroupAdminPanel } from '@/app/components/group-admin/GroupAdminPanel';
@@ -101,8 +102,7 @@ type UserSortField =
   | 'last_sign_in_at'
   | 'country_code'
   | 'preferred_language'
-  | 'recent_30day'
-  | 'beta_rank';
+  | 'recent_30day';
 
 interface GroupInfo {
   id: string;
@@ -293,7 +293,7 @@ export default function AdminPage() {
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [currentAdminUserId, setCurrentAdminUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'users' | 'groups' | 'group-admin' | 'announcements' | 'all-support-tickets' | 'member-inquiries' | 'support-tickets' | 'dashboard-access-requests' | 'audit-log' | 'showroom-animations'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'users' | 'groups' | 'group-admin' | 'announcements' | 'beta' | 'all-support-tickets' | 'member-inquiries' | 'support-tickets' | 'dashboard-access-requests' | 'audit-log' | 'showroom-animations'>('dashboard');
   const [users, setUsers] = useState<UserInfo[]>([]);
   const [groups, setGroups] = useState<GroupInfo[]>([]);
   const [manageableGroups, setManageableGroups] = useState<GroupInfo[]>([]); // 관리 가능한 그룹만 (소유자 또는 ADMIN인 그룹)
@@ -301,7 +301,6 @@ export default function AdminPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [appFilter, setAppFilter] = useState<'all' | 'global' | AppId>('all');
   const [userSortField, setUserSortField] = useState<UserSortField>('created_at_desc');
-  const [showBetaOnly, setShowBetaOnly] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -915,6 +914,8 @@ export default function AdminPage() {
       /* GroupAdminPanel이 탭별 데이터를 자체 로드 */
     } else if (activeTab === 'announcements') {
       loadAnnouncements();
+    } else if (activeTab === 'beta') {
+      loadUsers();
     } else if (activeTab === 'all-support-tickets') {
       loadAllSupportTickets();
     } else if (activeTab === 'member-inquiries') {
@@ -1331,7 +1332,6 @@ export default function AdminPage() {
           return false;
         }
       }
-      if (showBetaOnly && !user.is_beta_qualified) return false;
       return true;
     });
 
@@ -1353,19 +1353,13 @@ export default function AdminPage() {
           return (a.preferred_language ?? '').localeCompare(b.preferred_language ?? '');
         case 'recent_30day':
           return (b.recent_30day_login ? 1 : 0) - (a.recent_30day_login ? 1 : 0);
-        case 'beta_rank': {
-          if (a.beta_rank === null && b.beta_rank === null) return 0;
-          if (a.beta_rank === null) return 1;
-          if (b.beta_rank === null) return -1;
-          return a.beta_rank - b.beta_rank;
-        }
         default:
           return 0;
       }
     });
 
     return list;
-  }, [users, searchQuery, showBetaOnly, userSortField, appFilter]);
+  }, [users, searchQuery, userSortField, appFilter]);
 
   const filteredGroups = useMemo(() => {
     return groups.filter((group) => {
@@ -1706,6 +1700,17 @@ export default function AdminPage() {
             {at('tab_announcements')}
           </button>
           <button
+            onClick={() => setActiveTab('beta')}
+            className={`cursor-pointer border-none border-b-[3px] bg-transparent px-6 py-3 text-base transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/60 ${
+              activeTab === 'beta'
+                ? 'border-purple-600 font-semibold text-purple-600'
+                : 'border-transparent font-medium text-slate-500'
+            }`}
+          >
+            <Rocket className="mr-2 inline h-[18px] w-[18px] align-middle" />
+            {at('tab_beta')}
+          </button>
+          <button
             onClick={() => setActiveTab('all-support-tickets')}
             className={`relative cursor-pointer border-none border-b-[3px] bg-transparent px-6 py-3 text-base transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/60 ${
               activeTab === 'all-support-tickets'
@@ -1924,7 +1929,6 @@ export default function AdminPage() {
                 )}
 
                 <SignupSettingsSection lang={adminLang} />
-                <BetaStatusSection lang={adminLang} />
 
                 <div className="mt-8 grid gap-6 md:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 bg-white p-6">
@@ -2109,6 +2113,96 @@ export default function AdminPage() {
               </div>
             )}
 
+            {/* 베타 관리 탭 */}
+            {activeTab === 'beta' && (
+              <div>
+                <BetaStatusSection lang={adminLang} />
+
+                <div className="mt-8">
+                  <h2 className="m-0 mb-4 text-xl font-semibold text-slate-800">
+                    {adminLang === 'ko' ? '베타 자격자 목록' : 'Beta-qualified users'}
+                    <span className="ml-2 text-base font-normal text-slate-400">
+                      ({users.filter(u => u.is_beta_qualified).length})
+                    </span>
+                  </h2>
+                  {loadingData ? (
+                    <div className="flex items-center justify-center p-8">
+                      <Loader2 className="h-6 w-6 animate-spin text-purple-600" />
+                    </div>
+                  ) : users.filter(u => u.is_beta_qualified).length === 0 ? (
+                    <p className="text-sm text-slate-400">{adminLang === 'ko' ? '베타 자격자가 없습니다.' : 'No beta-qualified users.'}</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse">
+                        <thead>
+                          <tr className="border-b-2 border-slate-200 bg-slate-50">
+                            <th className="p-3 text-left text-sm font-semibold text-slate-600">
+                              {adminLang === 'ko' ? '순번' : 'Rank'}
+                            </th>
+                            <th className="p-3 text-left text-sm font-semibold text-slate-600">
+                              {at('email')}
+                            </th>
+                            <th className="p-3 text-left text-sm font-semibold text-slate-600">
+                              {adminLang === 'ko' ? '앱 소속' : 'Apps'}
+                            </th>
+                            <th className="p-3 text-left text-sm font-semibold text-slate-600">
+                              {at('nickname')}
+                            </th>
+                            <th className="p-3 text-left text-sm font-semibold text-slate-600">
+                              {at('joined_at')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {[...users.filter(u => u.is_beta_qualified)].sort((a, b) => {
+                            if (a.beta_rank === null && b.beta_rank === null) return 0;
+                            if (a.beta_rank === null) return 1;
+                            if (b.beta_rank === null) return -1;
+                            return a.beta_rank - b.beta_rank;
+                          }).map((user) => (
+                            <tr
+                              key={user.id}
+                              className="border-b border-slate-200 transition-colors duration-200 hover:bg-slate-50"
+                            >
+                              <td className="p-3">
+                                {user.beta_rank !== null && user.beta_rank <= 100 ? (
+                                  <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-[12px] font-bold text-purple-700">
+                                    #{user.beta_rank}
+                                  </span>
+                                ) : user.beta_rank !== null ? (
+                                  <span className="text-[12px] text-slate-400">#{user.beta_rank}</span>
+                                ) : (
+                                  <span className="text-[12px] text-slate-300">-</span>
+                                )}
+                              </td>
+                              <td className="p-3 text-sm text-slate-800">{user.email || '-'}</td>
+                              <td className="p-3 text-sm text-slate-500">
+                                <div className="flex flex-wrap gap-1">
+                                  {(user.app_ids || []).length === 0 ? (
+                                    <span className="text-[12px] text-slate-300">{adminLang === 'ko' ? '미소속' : 'None'}</span>
+                                  ) : (
+                                    (user.app_ids || []).map((id) => (
+                                      <span key={id} className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${getAppIdBadgeClass(id)}`}>
+                                        {getAppIdLabel(id)}
+                                      </span>
+                                    ))
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-3 text-sm text-slate-700">{user.nickname || '-'}</td>
+                              <td className="p-3 text-[13px] text-slate-500">
+                                {user.created_at ? new Date(user.created_at).toLocaleDateString() : '-'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* 회원 관리 탭 */}
             {activeTab === 'users' && (
               <div>
@@ -2156,7 +2250,7 @@ export default function AdminPage() {
                   ))}
                 </div>
 
-                {/* 정렬 컨트롤 + 베타 필터 */}
+                {/* 정렬 컨트롤 */}
                 <div className="mb-4 flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
                     {adminLang === 'ko' ? '정렬:' : 'Sort:'}
@@ -2171,26 +2265,8 @@ export default function AdminPage() {
                       <option value="country_code">{adminLang === 'ko' ? '거주지' : 'Country'}</option>
                       <option value="preferred_language">{adminLang === 'ko' ? '언어' : 'Language'}</option>
                       <option value="recent_30day">{adminLang === 'ko' ? '최근 30일 접속' : 'Active (30d)'}</option>
-                      <option value="beta_rank">{adminLang === 'ko' ? '베타 순번' : 'Beta rank'}</option>
                     </select>
                   </label>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowBetaOnly((v) => !v)}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/70 ${
-                      showBetaOnly
-                        ? 'border-purple-600 bg-purple-600 text-white'
-                        : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    🎯 {adminLang === 'ko' ? '베타 자격자만' : 'Beta only'}
-                    {showBetaOnly && (
-                      <span className="ml-1 rounded bg-white/30 px-1 text-[11px]">
-                        {filteredUsers.length}
-                      </span>
-                    )}
-                  </button>
                 </div>
 
                 <div className="overflow-x-auto">
