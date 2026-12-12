@@ -15,6 +15,7 @@ PC에서 위젯 모달이 멈추거나 `Rendering...`이 안 꺼지는 문제는
 - `ResizeObserver` 실측을 1px 차이에도 `setState` (너비는 2px 미만이면 유지)
 - 모달 열림용 `html`/`body` 클래스, `visibility:hidden`으로 대시보드 숨기기, `showModal()`+`inert`, `.app-container` overflow 잠금
 - 인증/가입/세션/라우팅/RLS/API 변경
+- 위젯 수정에 PWA 전제, 대시보드 단일 RPC, 전역 TanStack Query(`['dashboardData', …]` 통 invalidate)를 끼워 넣기
 
 ## 필수
 
@@ -22,6 +23,9 @@ PC에서 위젯 모달이 멈추거나 `Rendering...`이 안 꺼지는 문제는
 - 그리드 셀 높이 `getSquareCellRowHeight`는 정수 px
 - 위젯 모달은 해당 위젯 트리 밖(레이아웃 호스트 등)에서만 폼 state를 둘 것
 - 대시보드 상태 분리(접속자/타이틀/그리드 실측을 `page.tsx` 밖으로)는 **마크업·클래스·연동 동작을 복사 수준으로 유지**하고, 별도 승인 후 파일 2~4개 단위로만 한다. 위치 모달 `onlineUsers` 프롭·지도 표시명 연계를 깨지 말 것.
+- 위젯 목록 데이터(할 일·일정 등)는 `page.tsx` `setState`로 올리지 말 것. 섹션 로컬 state + `writeDashboardContentSnapshot`만 (할 일/일정과 동일 패턴)
+- OFF 위젯은 부모가 채팅·위치·저금통·여행 fetch/Realtime을 치지 말 것 (`isDashboardWidgetEnabled` / `isDashboardTravelDataNeeded`)
+- 그리드 칸 크기를 깨는 빈 화면 금지. `next/dynamic` 위젯은 `WidgetSkeleton` loading, 설정 로딩 중에도 칸 유지
 
 ## 검증
 

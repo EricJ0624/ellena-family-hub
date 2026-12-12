@@ -162,6 +162,11 @@ import {
 } from '@/lib/widgets/preview-orientation';
 import { WIDGET_CONFIGS_UPDATED_EVENT, dispatchWidgetConfigsUpdated } from '@/lib/widgets/widget-config-events';
 import { WidgetChrome } from '@/app/components/dashboard/WidgetChrome';
+import { WidgetSkeleton } from '@/app/components/dashboard/WidgetSkeleton';
+import {
+  isDashboardTravelDataNeeded,
+  isDashboardWidgetEnabled,
+} from '@/lib/widgets/dashboard-widget-enabled';
 import { groupNeedsWidgetShowroom } from '@/lib/widgets/widget-showroom';
 import {
   OnlinePresenceProvider,
@@ -175,13 +180,14 @@ import dynamicImport from 'next/dynamic';
 
 // --- 조건부·모달·기능 위젯 — 동적 로드로 초기 번들에서 분리 ---
 // ssr: false — 이 위젯들은 서버에서 렌더 불필요(클라이언트 전용 상태 기반)
+// loading은 dynamic()마다 인라인해야 함 (공유 options 객체는 SWC 파서 오류)
 const FamilyLocationSection = dynamicImport(
   () => import('@/app/features/family-location/components/FamilyLocationSection').then(m => ({ default: m.FamilyLocationSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const FamilyAlbumSection = dynamicImport(
   () => import('@/app/features/family-album/components/FamilyAlbumSection').then(m => ({ default: m.FamilyAlbumSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const FamilyLocationRequestModal = dynamicImport(
   () => import('@/app/features/family-location/components/FamilyLocationRequestModal').then(m => ({ default: m.FamilyLocationRequestModal })),
@@ -201,15 +207,15 @@ const TravelImportWizard = dynamicImport(
 );
 const TravelPlannerSection = dynamicImport(
   () => import('@/app/features/travel-planner/components/TravelPlannerSection').then(m => ({ default: m.TravelPlannerSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const TravelQuickRecordSection = dynamicImport(
   () => import('@/app/features/travel-planner/components/TravelQuickRecordSection').then(m => ({ default: m.TravelQuickRecordSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const FamilyGamesSection = dynamicImport(
   () => import('@/app/features/family-games/components/FamilyGamesSection').then(m => ({ default: m.FamilyGamesSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const MemoriesPageContent = dynamicImport(
   () => import('@/app/memories/page').then(m => ({ default: m.MemoriesPageContent })),
@@ -217,11 +223,11 @@ const MemoriesPageContent = dynamicImport(
 );
 const FamilyLogSection = dynamicImport(
   () => import('@/app/features/family-log/components/FamilyLogSection').then(m => ({ default: m.FamilyLogSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const BabyGrowthSection = dynamicImport(
   () => import('@/app/features/baby-growth/components/BabyGrowthSection').then(m => ({ default: m.BabyGrowthSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const TravelDiaryPageContent = dynamicImport(
   () => import('@/app/features/travel-diary/TravelDiaryPageContent').then(m => ({ default: m.TravelDiaryPageContent })),
@@ -229,7 +235,7 @@ const TravelDiaryPageContent = dynamicImport(
 );
 const TravelDiaryDashboardSection = dynamicImport(
   () => import('@/app/features/travel-diary/components/TravelDiaryDashboardSection').then(m => ({ default: m.TravelDiaryDashboardSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const DiaryCompletionInviteModal = dynamicImport(
   () => import('@/app/features/travel-diary/components/DiaryCompletionInviteModal').then(m => ({ default: m.DiaryCompletionInviteModal })),
@@ -237,7 +243,7 @@ const DiaryCompletionInviteModal = dynamicImport(
 );
 const PiggyBankSection = dynamicImport(
   () => import('@/app/features/piggy-bank/components/PiggyBankSection').then(m => ({ default: m.PiggyBankSection })),
-  { ssr: false }
+  { ssr: false, loading: () => <WidgetSkeleton /> }
 );
 const PiggyBankPanelContent = dynamicImport(
   () => import('@/app/features/piggy-bank/components/PiggyBankPanelContent').then(m => ({ default: m.PiggyBankPanelContent })),
@@ -426,6 +432,10 @@ function eventsSignature(events: ReadonlyArray<FamilyEvent>): string {
         `${e.id}:${e.event_date}:${e.end_date ?? ''}:${e.event_time ?? ''}:${e.event_timezone ?? ''}:${(e.remind_offsets ?? []).join(',')}:${e.title}:${e.desc}:${e.repeat_type ?? 'none'}:${e.sticker_emoji ?? ''}:${e.supabaseId ?? ''}`,
     )
     .join('|');
+}
+
+function createdByIdsKey(rows: ReadonlyArray<{ created_by?: string | null }>): string {
+  return [...new Set(rows.map((row) => row.created_by).filter(Boolean) as string[])].sort().join(',');
 }
 
 /**
@@ -822,6 +832,7 @@ export default function FamilyHub() {
   const [adminStatusResolved, setAdminStatusResolved] = useState(false);
   const [allUsers, setAllUsers] = useState<Array<{ id: string; email: string; nickname: string | null }>>([]);
   const [eventAuthorNames, setEventAuthorNames] = useState<Record<string, string>>({});
+  const [calendarAuthorIdsKey, setCalendarAuthorIdsKey] = useState('');
   const [familyRoleByUserId, setFamilyRoleByUserId] = useState<Record<string, 'mom' | 'dad' | 'son' | 'daughter' | 'grandpa' | 'grandma' | 'other' | null>>({});
   const [familyTaskMembers, setFamilyTaskMembers] = useState<FamilyTaskMemberOption[]>([]);
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -841,9 +852,20 @@ export default function FamilyHub() {
   const piggyFailRetryRef = useRef(0);
   const piggyMemberPiggiesRef = useRef<PiggyMemberOrAccount[] | null>(null);
   piggyMemberPiggiesRef.current = piggyMemberPiggies;
+  const [widgetConfigs, setWidgetConfigs] = useState<WidgetConfigDraft[]>([]);
+  /** idle | loading | ready | error — WiFi에서 그리드가 통째로 안 뜨는 경우 재시도용 */
+  const [widgetConfigsStatus, setWidgetConfigsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [widgetConfigsReloadToken, setWidgetConfigsReloadToken] = useState(0);
+  const chatWidgetOn = isDashboardWidgetEnabled(widgetConfigs, widgetConfigsStatus, 'chat');
+  const locationWidgetOn = isDashboardWidgetEnabled(widgetConfigs, widgetConfigsStatus, 'location');
+  const piggyWidgetOn = isDashboardWidgetEnabled(widgetConfigs, widgetConfigsStatus, 'piggy');
+  const travelDataNeeded = isDashboardTravelDataNeeded(widgetConfigs, widgetConfigsStatus);
+  const chatWidgetOnRef = useRef(chatWidgetOn);
+  chatWidgetOnRef.current = chatWidgetOn;
   const { trips: travelTrips, loading: travelTripsLoading, reload: reloadTravelTrips } = useTravelTrips({
     currentGroupId,
     isAuthenticated: isAuthenticated || resumeDashboard,
+    enabled: travelDataNeeded,
     errorMessage: dt('piggy_travel_fetch_failed'),
   });
   const {
@@ -987,10 +1009,6 @@ export default function FamilyHub() {
   const [loadingUsers, setLoadingUsers] = useState(false);
   const loadingUsersRef = useRef(false); // 중복 호출 방지용 ref
   const modalOpenedRef = useRef(false); // 모달이 이미 열렸는지 추적
-  const [widgetConfigs, setWidgetConfigs] = useState<WidgetConfigDraft[]>([]);
-  /** idle | loading | ready | error — WiFi에서 그리드가 통째로 안 뜨는 경우 재시도용 */
-  const [widgetConfigsStatus, setWidgetConfigsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [widgetConfigsReloadToken, setWidgetConfigsReloadToken] = useState(0);
   /** 쇼룸/재설정 안내 중이면 false — 기본 false(마운트 직후 액자 힌트 레이스 방지) */
   const [showroomAllowsFrameHint, setShowroomAllowsFrameHint] = useState(false);
 
@@ -1473,6 +1491,7 @@ export default function FamilyHub() {
       contentGroupRef.current = currentGroupId;
       tasksSnapSigRef.current = `${currentGroupId}:${tasksSignature(nextTodos)}`;
       eventsSnapSigRef.current = `${currentGroupId}:${eventsSignature(nextEvents)}`;
+      setCalendarAuthorIdsKey(createdByIdsKey(nextEvents));
       albumSnapSigRef.current = `${currentGroupId}:${nextAlbum.map((p) => String(p.id)).join(',')}`;
       messagesSnapSigRef.current = `${currentGroupId}:${nextMessages.map((m) => m.id).join(',')}`;
       setState({
@@ -1525,7 +1544,9 @@ export default function FamilyHub() {
         'ellena_family_shared_key_2024';
       void loadData(key, userId).catch(() => undefined);
       // loadData는 messages를 건드리지 않음 — 세션 확정 후 채팅을 다시 당겨온다
-      void loadInitialChatMessagesRef.current(key).catch(() => undefined);
+      if (chatWidgetOnRef.current) {
+        void loadInitialChatMessagesRef.current(key).catch(() => undefined);
+      }
     });
 
     return () => {
@@ -1949,6 +1970,7 @@ export default function FamilyHub() {
 
   // 저금통 요약. 느린 응답이 나중에 도착해도 이미 받은 카드 목록을 지우지 않는다.
   const loadPiggySummary = useCallback(async () => {
+    if (!piggyWidgetOn) return;
     if (!isAuthenticated || !currentGroupId) {
       setPiggySummary(null);
       setPiggyMemberPiggies(null);
@@ -2072,7 +2094,7 @@ export default function FamilyHub() {
       }
       setPiggyLoaded(true);
     }
-  }, [isAuthenticated, currentGroupId, userId, masterKey, groupUserRole, groupIsOwner]);
+  }, [isAuthenticated, currentGroupId, userId, masterKey, groupUserRole, groupIsOwner, piggyWidgetOn]);
 
   loadPiggySummaryRef.current = loadPiggySummary;
 
@@ -2087,7 +2109,7 @@ export default function FamilyHub() {
   // - 계정/지갑 DELETE·변경 → 상대 화면 요약 갱신
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!isAuthenticated || !currentGroupId) return;
+    if (!isAuthenticated || !currentGroupId || !piggyWidgetOn) return;
 
     const gid = currentGroupId;
     const schedulePiggySummaryReload = () => {
@@ -2183,7 +2205,7 @@ export default function FamilyHub() {
       }
       channels.forEach((ch) => void supabase.removeChannel(ch));
     };
-  }, [isAuthenticated, currentGroupId]);
+  }, [isAuthenticated, currentGroupId, piggyWidgetOn]);
 
   // 멤버: 저금통 생성 요청
   const handlePiggyRequestAccount = useCallback(async () => {
@@ -3568,6 +3590,7 @@ export default function FamilyHub() {
     contentGroupRef.current = currentGroupId;
     tasksSnapSigRef.current = `${currentGroupId}:${tasksSignature(nextTodos)}`;
     eventsSnapSigRef.current = `${currentGroupId}:${eventsSignature(nextEvents)}`;
+    setCalendarAuthorIdsKey(createdByIdsKey(nextEvents));
     albumSnapSigRef.current = `${currentGroupId}:${nextAlbum.map((p) => String(p.id)).join(',')}`;
     messagesSnapSigRef.current = `${currentGroupId}:${nextMessages.map((m) => m.id).join(',')}`;
     if (snap?.piggy) {
@@ -3906,9 +3929,13 @@ export default function FamilyHub() {
 
         const INITIAL_DELAY_MS = 100;
         const STAGGER_MS = 200;
-        realtimeStaggerTimeoutsRef.current.push(setTimeout(() => setupMessagesAndAttachmentsSubscription(), INITIAL_DELAY_MS));
-        realtimeStaggerTimeoutsRef.current.push(setTimeout(() => setupLocationsSubscription(), INITIAL_DELAY_MS + STAGGER_MS * 1));
-        realtimeStaggerTimeoutsRef.current.push(setTimeout(() => setupLocationRequestsSubscription(), INITIAL_DELAY_MS + STAGGER_MS * 2));
+        if (chatWidgetOn) {
+          realtimeStaggerTimeoutsRef.current.push(setTimeout(() => setupMessagesAndAttachmentsSubscription(), INITIAL_DELAY_MS));
+        }
+        if (locationWidgetOn) {
+          realtimeStaggerTimeoutsRef.current.push(setTimeout(() => setupLocationsSubscription(), INITIAL_DELAY_MS + STAGGER_MS * 1));
+          realtimeStaggerTimeoutsRef.current.push(setTimeout(() => setupLocationRequestsSubscription(), INITIAL_DELAY_MS + STAGGER_MS * 2));
+        }
 
         const TOTAL_SETUP_TIME = INITIAL_DELAY_MS + STAGGER_MS * 3 + 1000;
         realtimeStaggerTimeoutsRef.current.push(setTimeout(() => {
@@ -3943,9 +3970,11 @@ export default function FamilyHub() {
       locationLoadStartedRef.current = true;
       familyChatDebug('세션 준비됨 → Realtime 구독');
       setupRealtimeSubscriptions();
-      loadMyLocation();
-      void loadLocationRequests().catch(() => {});
-      loadFamilyLocations();
+      if (locationWidgetOn) {
+        loadMyLocation();
+        void loadLocationRequests().catch(() => {});
+        loadFamilyLocations();
+      }
     };
     // 리프레시/재로그인 시 세션 복원 후 로드 (고정 2초 강제 실행 대신 세션 준비 대기)
     const start = Date.now();
@@ -3998,9 +4027,11 @@ export default function FamilyHub() {
         sessionStorage.getItem(authKey) ||
         process.env.NEXT_PUBLIC_FAMILY_SHARED_KEY ||
         'ellena_family_shared_key_2024';
-      void loadInitialChatMessagesRef.current(key).catch((err) =>
-        console.warn('포그라운드 채팅 동기화 실패:', err),
-      );
+      if (chatWidgetOn) {
+        void loadInitialChatMessagesRef.current(key).catch((err) =>
+          console.warn('포그라운드 채팅 동기화 실패:', err),
+        );
+      }
     };
 
     const handleVisibilityChange = () => {
@@ -4078,15 +4109,14 @@ export default function FamilyHub() {
         subscriptionsRef.current.attachments = null;
       }
     };
-  }, [isAuthenticated, userId, currentGroupId]); // ⭐ 필수 의존성만 포함 (masterKey, userName, familyId 제거로 불필요한 재구독 방지)
+  }, [isAuthenticated, userId, currentGroupId, chatWidgetOn, locationWidgetOn]); // ⭐ 필수 의존성만 포함 (masterKey, userName, familyId 제거로 불필요한 재구독 방지)
 
   // 일정/채팅 작성자 ID 시그니처 — 작성자 조합이 실제로 바뀔 때만 profiles 쿼리 실행
-  // state.events/messages 배열 참조가 새로 생겨도 ID 조합이 같으면 effect 미실행
   const eventAuthorIdsKey = useMemo(() => {
-    const eventIds = (state.events || []).map(e => e.created_by).filter(Boolean) as string[];
+    const eventIds = calendarAuthorIdsKey ? calendarAuthorIdsKey.split(',') : [];
     const msgIds = (state.messages || []).map(m => m.sender_id).filter(Boolean) as string[];
     return [...new Set([...eventIds, ...msgIds])].sort().join(',');
-  }, [state.events, state.messages]);
+  }, [calendarAuthorIdsKey, state.messages]);
 
   // 일정/채팅 작성자 별명 로드 (표시용)
   useEffect(() => {
@@ -6596,10 +6626,6 @@ export default function FamilyHub() {
   }, [userId, masterKey]);
 
   const handleTasksChange = useCallback((tasks: AppState['todos']) => {
-    setState((prev) => {
-      if (tasksSignature(prev.todos) === tasksSignature(tasks)) return prev;
-      return { ...prev, todos: tasks };
-    });
     if (!userId || !currentGroupId) return;
     const sig = `${currentGroupId}:${tasksSignature(tasks)}`;
     if (tasksSnapSigRef.current === sig) return;
@@ -6608,10 +6634,8 @@ export default function FamilyHub() {
   }, [userId, currentGroupId, getCurrentKey]);
 
   const handleEventsChange = useCallback((events: AppState['events']) => {
-    setState((prev) => {
-      if (eventsSignature(prev.events) === eventsSignature(events)) return prev;
-      return { ...prev, events };
-    });
+    const authorKey = createdByIdsKey(events || []);
+    setCalendarAuthorIdsKey((prev) => (prev === authorKey ? prev : authorKey));
     if (!userId || !currentGroupId) return;
     const sig = `${currentGroupId}:${eventsSignature(events)}`;
     if (eventsSnapSigRef.current === sig) return;
@@ -6667,7 +6691,7 @@ export default function FamilyHub() {
 
   // Realtime effect와 별도로 채팅을 로드 — 세션 레이스/한 번 실패해도 재시도
   useEffect(() => {
-    if (!isAuthenticated || !currentGroupId || !userId) return;
+    if (!isAuthenticated || !currentGroupId || !userId || !chatWidgetOn) return;
     let cancelled = false;
 
     const run = async () => {
@@ -6695,7 +6719,7 @@ export default function FamilyHub() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, currentGroupId, userId, masterKey, loadInitialChatMessages]);
+  }, [isAuthenticated, currentGroupId, userId, masterKey, loadInitialChatMessages, chatWidgetOn]);
 
   const {
     setupMessagesAndAttachmentsSubscription,
@@ -8066,8 +8090,9 @@ export default function FamilyHub() {
         {/* Content Sections Container */}
         <div ref={dashboardGridRef} className="sections-container min-w-0 w-full">
           {widgetConfigsStatus === 'loading' && orderedWidgets.length === 0 ? (
-            <div className="mb-3 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-center text-xs font-medium text-slate-500">
-              {lang === 'en' ? 'Loading widgets…' : '위젯을 불러오는 중…'}
+            <div className="dashboard-widget-grid mb-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+              <WidgetSkeleton label={lang === 'en' ? 'Loading widgets…' : '위젯을 불러오는 중…'} />
+              <WidgetSkeleton />
             </div>
           ) : null}
           {widgetConfigsStatus === 'error' && orderedWidgets.length === 0 ? (

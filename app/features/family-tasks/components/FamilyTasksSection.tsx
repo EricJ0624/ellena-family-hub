@@ -168,7 +168,7 @@ function nextTempTaskId(): number {
 }
 
 export const FamilyTasksSection = memo(function FamilyTasksSection({
-  tasks,
+  tasks: tasksSeed,
   onTasksChange,
   userId,
   currentGroupId,
@@ -189,6 +189,19 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
   onChatDrop,
   openFromChatRef,
 }: FamilyTasksSectionProps) {
+  const [tasks, setTasks] = useState(tasksSeed);
+  const persistTasks = useCallback(
+    (next: FamilyTask[]) => {
+      setTasks(next);
+      onTasksChange(next);
+    },
+    [onTasksChange],
+  );
+  const tasksSeedRef = useRef(tasksSeed);
+  tasksSeedRef.current = tasksSeed;
+  useEffect(() => {
+    setTasks(tasksSeedRef.current);
+  }, [currentGroupId]);
   const [isTodoModalOpen, setIsTodoModalOpen] = useState(false);
   const [todoError, setTodoError] = useState<string | null>(null);
   const todoTextRef = useRef<HTMLInputElement>(null);
@@ -309,8 +322,8 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
       }
       return task;
     });
-    if (changed) onTasksChange(next);
-  }, [tasks, taskMembers, onlineUsers, familyRoleByUserId, lang, onTasksChange]);
+    if (changed) persistTasks(next);
+  }, [tasks, taskMembers, onlineUsers, familyRoleByUserId, lang, persistTasks]);
 
   const { addTask, toggleTask, deleteTask, claimTask, applyTasksChange } =
     useFamilyTasks({
@@ -318,7 +331,7 @@ export const FamilyTasksSection = memo(function FamilyTasksSection({
       userId,
       getCurrentKey,
       CryptoService,
-      onTasksChange,
+      onTasksChange: persistTasks,
       currentTasks: tasks,
       assigneeDisplayFromUserIdRef,
     });

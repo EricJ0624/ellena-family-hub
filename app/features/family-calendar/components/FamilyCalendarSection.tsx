@@ -986,7 +986,7 @@ interface FamilyCalendarSectionProps {
 }
 
 export const FamilyCalendarSection = memo(function FamilyCalendarSection({
-  events,
+  events: eventsSeed,
   onEventsChange,
   userId,
   currentGroupId,
@@ -1002,6 +1002,19 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
   translations: t,
   openFromChatRef,
 }: FamilyCalendarSectionProps) {
+  const [events, setEvents] = useState(eventsSeed);
+  const persistEvents = useCallback(
+    (next: FamilyEvent[]) => {
+      setEvents(next);
+      onEventsChange(next);
+    },
+    [onEventsChange],
+  );
+  const eventsSeedRef = useRef(eventsSeed);
+  eventsSeedRef.current = eventsSeed;
+  useEffect(() => {
+    setEvents(eventsSeedRef.current);
+  }, [currentGroupId]);
   const intlLocale = intlLocaleForLang(lang as LangCode);
   const formatMonthYear = useCallback(
     (y: number, mZeroBased: number) => {
@@ -1402,7 +1415,7 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
     userId,
     getCurrentKey,
     CryptoService,
-    onEventsChange,
+    onEventsChange: persistEvents,
     currentEvents: events,
   });
 
@@ -1556,7 +1569,7 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
           : e,
       );
       startTransition(() => {
-        onEventsChange(nextEvents);
+        persistEvents(nextEvents);
       });
       if (isKidsThemeRef.current) {
         requestAnimationFrame(() => {
@@ -1579,7 +1592,7 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
         event_timezone: payload.event_timezone,
       }).catch((error) => {
         console.error('일정 수정 실패, 복구 중:', error);
-        onEventsChange(previousEvents);
+        persistEvents(previousEvents);
       });
       return;
     }
@@ -1603,7 +1616,7 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
     };
 
     startTransition(() => {
-      onEventsChange([newEvent, ...events]);
+      persistEvents([newEvent, ...events]);
     });
 
     if (isKidsThemeRef.current) {
@@ -1612,7 +1625,7 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
 
     addEvent(newEvent).catch((error) => {
       console.error('일정 저장 실패, 복구 중:', error);
-      onEventsChange(events.filter((e) => e.id !== newEvent.id));
+      persistEvents(events.filter((e) => e.id !== newEvent.id));
     });
   };
   submitEventRef.current = handleEventSubmit;
@@ -1636,14 +1649,14 @@ export const FamilyCalendarSection = memo(function FamilyCalendarSection({
 
     // 낙관적 업데이트
     const previousEvents = events;
-    onEventsChange(events.filter((e) => e.id !== eventId));
+    persistEvents(events.filter((e) => e.id !== eventId));
 
     try {
       await deleteEvent(eventId);
     } catch (error) {
       console.error('일정 삭제 실패, 복구 중:', error);
       if (eventToDelete) {
-        onEventsChange([...previousEvents].sort((a, b) => {
+        persistEvents([...previousEvents].sort((a, b) => {
           const monthOrder: { [key: string]: number } = {
             JAN: 1,
             FEB: 2,

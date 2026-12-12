@@ -19,12 +19,15 @@ function sameTripList(a: TravelTrip[], b: TravelTrip[]): boolean {
 interface UseTravelTripsProps {
   currentGroupId: string | null;
   isAuthenticated: boolean;
+  /** false면 여행 위젯이 꺼진 상태로 보고 목록 API를 치지 않는다 */
+  enabled?: boolean;
   errorMessage?: string;
 }
 
 export function useTravelTrips({ 
   currentGroupId, 
   isAuthenticated,
+  enabled = true,
   errorMessage = 'Failed to load trips'
 }: UseTravelTripsProps) {
   const [trips, setTrips] = useState<TravelTrip[]>(() =>
@@ -51,7 +54,7 @@ export function useTravelTrips({
       return;
     }
     // 인증 전에는 비우지 않는다. 같은 그룹 목록은 useLayoutEffect가 tripMemory로 이미 깐다.
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !enabled) return;
     
     try {
       // 기존 데이터가 없을 때만 로딩 스피너 표시 — 재조회 시 기존 목록이 공백이 되는 것 방지
@@ -83,7 +86,7 @@ export function useTravelTrips({
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, currentGroupId, errorMessage]);
+  }, [isAuthenticated, currentGroupId, enabled, errorMessage]);
 
   useEffect(() => {
     loadTrips();
