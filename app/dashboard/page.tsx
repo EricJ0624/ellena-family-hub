@@ -6566,10 +6566,13 @@ export default function FamilyHub() {
         ]);
       }
 
-      alert(dt('nickname_updated'));
+      alert(getDashboardTranslation(accountModalLang, 'nickname_updated'));
     } catch (error: any) {
       console.error('별명 업데이트 오류:', error);
-      alert(dt('nickname_update_failed') + (error.message || ct('error_unknown')));
+      alert(
+        getDashboardTranslation(accountModalLang, 'nickname_update_failed') +
+          (error.message || getCommonTranslation(accountModalLang, 'error_unknown'))
+      );
     }
   };
 
