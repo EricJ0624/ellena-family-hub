@@ -1013,9 +1013,7 @@ export function DiaryEntryCard({
     includeReceipts && receipts.length > 0 ? (
       <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-4 gap-2'}>
         {receipts.map((att) => {
-          const src = shareCapture
-            ? att.image_url || att.thumbnail_url
-            : att.thumbnail_url || att.image_url;
+          const src = att.image_url || att.thumbnail_url;
           if (!src) return null;
           return (
             <a
@@ -1023,9 +1021,13 @@ export function DiaryEntryCard({
               href={att.image_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="block overflow-hidden rounded-md border border-slate-200"
+              className="block overflow-hidden rounded-md border border-slate-200 bg-slate-50"
             >
-              <img src={src} alt={att.original_filename} className="h-[72px] w-full object-cover" />
+              <img
+                src={src}
+                alt={att.original_filename}
+                className={shareCapture ? 'h-[72px] w-full object-cover' : 'h-auto w-full object-contain'}
+              />
             </a>
           );
         })}
@@ -1038,10 +1040,17 @@ export function DiaryEntryCard({
       className={[
         'rounded-2xl p-4',
         shareCapture ? 'h-auto overflow-visible' : '',
-        fitFrame ? 'flex h-full min-h-0 flex-col overflow-hidden' : '',
+        fitFrame ? 'flex flex-col' : '',
         diaryCardShellClass(themeOpts),
       ].join(' ')}
     >
+      <div
+        className={
+          fitFrame
+            ? 'flex h-[min(70dvh,38rem)] min-h-0 flex-col overflow-hidden'
+            : 'contents'
+        }
+      >
       <FrameFit enabled={fitFrame} plain={shareCapture}>
       {!isView && slot.source_id ? (
         <label className="block">
@@ -1224,7 +1233,7 @@ export function DiaryEntryCard({
                     {expenseText}
                   </div>
                 ) : null}
-                {includeReceipts && receipts.length > 0 ? (
+                {includeReceipts && receipts.length > 0 && !(fitFrame && isView) ? (
                   <div className={includeAmount && expenseText ? 'mt-2' : ''}>{receiptGrid(false)}</div>
                 ) : null}
               </div>
@@ -1529,9 +1538,9 @@ export function DiaryEntryCard({
                       <div key={att.id} className="relative">
                         <a href={att.image_url} target="_blank" rel="noopener noreferrer">
                           <img
-                            src={att.thumbnail_url || att.image_url}
+                            src={att.image_url || att.thumbnail_url || undefined}
                             alt={att.original_filename}
-                            className="h-[72px] w-full rounded-md object-cover"
+                            className="max-h-64 w-full rounded-md object-contain"
                           />
                         </a>
                         <button
@@ -1548,7 +1557,7 @@ export function DiaryEntryCard({
                         <img
                           src={item.previewUrl}
                           alt={item.file.name}
-                          className="h-[72px] w-full rounded-md object-cover ring-2 ring-blue-300"
+                          className="max-h-64 w-full rounded-md object-contain ring-2 ring-blue-300"
                         />
                         <button
                           type="button"
@@ -1639,6 +1648,10 @@ export function DiaryEntryCard({
       )}
 
       </FrameFit>
+      </div>
+      {fitFrame && isView && includeReceipts && receipts.length > 0 ? (
+        <div className="mt-3">{receiptGrid(false)}</div>
+      ) : null}
       <DiaryPhotoGalleryModal
         open={galleryOpen}
         onClose={() => {
