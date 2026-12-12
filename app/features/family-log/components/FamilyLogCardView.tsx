@@ -130,6 +130,10 @@ export function FamilyLogCardView({
   const paintMap = !capturing || optMap;
   const paintReceipts = !capturing || optReceipts;
   const paintAmount = !capturing || optAmount;
+  const shareAside =
+    capturing &&
+    !paintMap &&
+    ((paintAmount && hasAmount) || (paintReceipts && receipts.length > 0));
   const mapsLink =
     buildGoogleMapsViewUrl(place) ||
     (routePoints[0]
@@ -342,7 +346,7 @@ export function FamilyLogCardView({
             </p>
           ) : null}
 
-          {card.mood_tags.length > 0 || (!isRoute && paintMap && showPlaceMap) || card.rating != null || card.is_revisit ? (
+          {card.mood_tags.length > 0 || (!isRoute && paintMap && showPlaceMap) || card.rating != null || card.is_revisit || shareAside ? (
             <div className={`flex items-stretch gap-2${note ? ' mt-2' : ' mt-3'}`}>
               <div className="flex w-max max-w-[58%] shrink-0 flex-col justify-center gap-1.5">
                 {card.mood_tags.length > 0 ? (
@@ -379,6 +383,32 @@ export function FamilyLogCardView({
                 ) : (
                   <DiaryPlaceMapPreview place={place} />
                 )
+              ) : shareAside ? (
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+                  {paintAmount && hasAmount ? (
+                    <div className={['text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
+                      {labels.expense} {card.amount}
+                      {card.currency ? ` ${card.currency}` : ''}
+                    </div>
+                  ) : null}
+                  {paintReceipts && receipts.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {receipts.map((receipt) => {
+                        const src = receipt.image_url || receipt.thumbnail_url;
+                        if (!src) return null;
+                        return (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            key={receipt.id}
+                            src={src}
+                            alt={receipt.original_filename || labels.receipt}
+                            className="h-[72px] w-full rounded-md border border-slate-200 object-cover"
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -408,13 +438,13 @@ export function FamilyLogCardView({
             </div>
           ) : null}
 
-          {paintAmount && hasAmount ? (
+          {!shareAside && paintAmount && hasAmount ? (
             <div className={['mt-3 text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
               {labels.expense} {card.amount}
               {card.currency ? ` ${card.currency}` : ''}
             </div>
           ) : null}
-          {paintReceipts && receipts.length > 0 ? (
+          {!shareAside && paintReceipts && receipts.length > 0 ? (
             <div className={`grid grid-cols-4 gap-2${paintAmount && hasAmount ? ' mt-2' : ' mt-3'}`}>
               {receipts.map((receipt) => {
                 const src = capturing

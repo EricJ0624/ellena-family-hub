@@ -1004,6 +1004,33 @@ export function DiaryEntryCard({
   const expenseText = hasSavedExpense
     ? `${labels.expense_label} ${formatMoneyAmount(savedExpenseAmount, currencyCode, moneyLocale)}`
     : null;
+  const shareAside =
+    shareCapture &&
+    !viewMap &&
+    !shareMapPhoto &&
+    ((includeAmount && Boolean(expenseText)) || (includeReceipts && receipts.length > 0));
+  const receiptGrid = (compact: boolean) =>
+    includeReceipts && receipts.length > 0 ? (
+      <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-4 gap-2'}>
+        {receipts.map((att) => {
+          const src = shareCapture
+            ? att.image_url || att.thumbnail_url
+            : att.thumbnail_url || att.image_url;
+          if (!src) return null;
+          return (
+            <a
+              key={att.id}
+              href={att.image_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block overflow-hidden rounded-md border border-slate-200"
+            >
+              <img src={src} alt={att.original_filename} className="h-[72px] w-full object-cover" />
+            </a>
+          );
+        })}
+      </div>
+    ) : null;
 
   return (
     <div
@@ -1085,7 +1112,7 @@ export function DiaryEntryCard({
             </p>
           ) : null}
 
-          {viewLeftMeta || viewMap || shareMapPhoto ? (
+          {viewLeftMeta || viewMap || shareMapPhoto || shareAside ? (
             <div className={`flex items-stretch gap-2${shareCapture ? '' : ' overflow-hidden'}${note.trim() ? ' mt-2' : ' mt-3'}`}>
               <div
                 className={[
@@ -1147,6 +1174,15 @@ export function DiaryEntryCard({
                 ) : (
                   <DiaryPlaceMapPreview place={placeRef} sourceKind={slot.source_kind} />
                 )
+              ) : shareAside ? (
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+                  {includeAmount && expenseText ? (
+                    <div className={['text-sm font-medium', diaryBodyClass(themeOpts)].join(' ')}>
+                      {expenseText}
+                    </div>
+                  ) : null}
+                  {receiptGrid(true)}
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -1179,7 +1215,8 @@ export function DiaryEntryCard({
             </div>
           ) : null}
 
-          {(includeAmount && expenseText) || (includeReceipts && receipts.length > 0) || !shareCapture ? (
+          {((includeAmount && expenseText) || (includeReceipts && receipts.length > 0) || !shareCapture) &&
+          !shareAside ? (
             <div className="mt-3 flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 {includeAmount && expenseText ? (
@@ -1188,29 +1225,7 @@ export function DiaryEntryCard({
                   </div>
                 ) : null}
                 {includeReceipts && receipts.length > 0 ? (
-                  <div className={`grid grid-cols-4 gap-2${includeAmount && expenseText ? ' mt-2' : ''}`}>
-                    {receipts.map((att) => {
-                      const src = shareCapture
-                        ? att.image_url || att.thumbnail_url
-                        : att.thumbnail_url || att.image_url;
-                      if (!src) return null;
-                      return (
-                        <a
-                          key={att.id}
-                          href={att.image_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block overflow-hidden rounded-md border border-slate-200"
-                        >
-                          <img
-                            src={src}
-                            alt={att.original_filename}
-                            className="h-[72px] w-full object-cover"
-                          />
-                        </a>
-                      );
-                    })}
-                  </div>
+                  <div className={includeAmount && expenseText ? 'mt-2' : ''}>{receiptGrid(false)}</div>
                 ) : null}
               </div>
               {shareCapture ? null : (
