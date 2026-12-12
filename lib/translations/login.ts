@@ -98,7 +98,7 @@ const login: Record<LangCode, LoginTranslations> = {
     error_google_failed: 'Google 로그인에 실패했습니다. 다시 시도해 주세요.',
     beta_banner_title: '${appName}의 베타 테스터 100명을 모집합니다!',
     beta_banner_body:
-      '정식 출시 전까지 무료로 이용하실 수 있고, 출시 후에는 정식 요금 기준 평생 50% 할인 쿠폰을 드립니다.',
+      '정식 출시 전까지 무료로 이용하실 수 있고, 출시 후에는 베타 그룹 평생 50% 할인 혜택을 드립니다.',
     beta_banner_count: '현재 베타 테스터 ${count} / ${max}명',
   },
   en: {
@@ -148,7 +148,7 @@ const login: Record<LangCode, LoginTranslations> = {
     error_google_failed: 'Google sign-in failed. Please try again.',
     beta_banner_title: '${appName} is looking for 100 beta testers!',
     beta_banner_body:
-      'Use it free until the official launch. After launch, enjoy a lifetime 50% discount on the official pricing.',
+      'Use it free until the official launch. After launch, enjoy a lifetime 50% discount on your beta group.',
     beta_banner_count: 'Beta testers so far: ${count} / ${max}',
   },
   ja: {

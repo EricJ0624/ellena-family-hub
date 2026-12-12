@@ -47,6 +47,8 @@ export type OnboardingTranslations = {
   error_create_failed: string;
   /** create_group GROUP_CREATE_BURST — 연속 생성 차단 (en/ko 외 locale은 en 폴백) */
   error_create_burst?: string;
+  /** create_group GROUP_BETA_LIMIT — 베타 기간 중 소유 그룹 1개 초과 차단 */
+  error_beta_group_limit?: string;
   /** 네트워크·일시 연결 실패 시 가입/검증 재시도 안내 */
   error_network_retry: string;
   success_created: string;
@@ -134,6 +136,7 @@ const onboarding: Record<LangCode, OnboardingTranslations> = {
     error_copy_failed: '복사에 실패했습니다.',
     error_create_failed: '그룹 생성에 실패했습니다.',
     error_create_burst: '방금 그룹을 만들었습니다. 잠시 후 다시 시도하거나 그룹 선택 화면에서 진행해 주세요.',
+    error_beta_group_limit: '베타 기간 중에는 그룹을 1개만 소유할 수 있습니다.',
     error_network_retry: '연결이 불안정합니다. 잠시 후 다시 시도하거나 Wi‑Fi/데이터를 확인해 주세요.',
     success_created: '그룹이 생성되었습니다!',
     success_found: '그룹을 찾았습니다!',
@@ -163,7 +166,7 @@ const onboarding: Record<LangCode, OnboardingTranslations> = {
     group_created_heading_pending: '그룹이 생성되었습니다! 가족 이름은 그룹 설정에서 언제든 정할 수 있어요.',
     beta_welcome_title: 'Hearth Family 공식 베타 테스터로 등록되었습니다! 🎉',
     beta_welcome_body:
-      '정식 출시 전까지 무료로 이용하실 수 있으며, 출시 후 정식 요금 기준 평생 50% 할인 쿠폰을 드립니다.',
+      '정식 출시 전까지 무료로 이용하실 수 있으며, 출시 후 베타 그룹 평생 50% 할인 혜택을 드립니다.',
     beta_welcome_report:
       "사용 중 버그나 개선점이 있으면 '관리자에게 문의'로 알려 주세요.",
   },
@@ -212,6 +215,7 @@ const onboarding: Record<LangCode, OnboardingTranslations> = {
     error_copy_failed: 'Copy failed.',
     error_create_failed: 'Failed to create group.',
     error_create_burst: 'You just created a group. Please wait a moment or continue from the group selection screen.',
+    error_beta_group_limit: 'During the beta period, you can only own one group.',
     error_network_retry: 'The connection is unstable. Please try again in a moment or check your network.',
     success_created: 'Group created!',
     success_found: 'Group found!',
@@ -241,7 +245,7 @@ const onboarding: Record<LangCode, OnboardingTranslations> = {
     group_created_heading_pending: 'Your group is ready! You can set your family name anytime in group settings.',
     beta_welcome_title: "You're now a Hearth Family official beta tester! 🎉",
     beta_welcome_body:
-      'Use it free until the official launch. After launch, enjoy a lifetime 50% discount on the official pricing.',
+      'Use it free until the official launch. After launch, enjoy a lifetime 50% discount on your beta group.',
     beta_welcome_report: "Found a bug or have feedback? Use 'Contact admin' to let us know.",
   },
   ja: {

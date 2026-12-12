@@ -118,13 +118,16 @@ export async function applyRevenueCatWebhook(body: RevenueCatWebhookBody): Promi
 
   if (product.betaPrice) {
     const beta = await getAppBetaQualification(product.appId, parsedUser.userId);
+    // 그룹 redemption 확인 + 앱당 유저 1그룹 제한: redemption의 user_id도 일치해야 함
     const { data: redemption } = await supabase
       .from('billing_promo_redemptions')
-      .select('id')
+      .select('id, user_id')
       .eq('app_id', product.appId)
       .eq('group_id', groupId)
       .maybeSingle();
-    if (!beta.qualified || !redemption?.id) {
+    const redemptionValid =
+      redemption?.id != null && redemption.user_id === parsedUser.userId;
+    if (!beta.qualified || !redemptionValid) {
       await rememberEvent(product.appId, eventId, 'rejected_beta_price');
       return { status: 200, result: 'rejected_beta_price' };
     }

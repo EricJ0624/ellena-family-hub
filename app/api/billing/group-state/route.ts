@@ -5,6 +5,7 @@ import { isAppId } from '@/lib/apps';
 import { getAppBetaQualification } from '@/lib/beta-testers';
 import { getBillingGroupOverride } from '@/lib/billing-group-override';
 import { getGroupStorageQuotaBytes, groupAllowsOriginalUpload } from '@/lib/storage-quota';
+import { isSystemAdmin } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,12 @@ export async function GET(request: NextRequest) {
   const plan = planResult.data;
   const subscription = subscriptionResult.data;
 
-  const beta = await getAppBetaQualification(group.app_id, group.owner_id);
+  const [beta, requestingUserIsAdmin] = await Promise.all([
+    getAppBetaQualification(group.app_id, group.owner_id),
+    isSystemAdmin(authResult.user.id),
+  ]);
+  // 시스템 관리자는 결제 없이 이용하므로 할인 대상이 아님
+  const betaOwnerQualified = beta.qualified && !requestingUserIsAdmin;
   const betaPeriodEnabled = plan?.beta_period_enabled !== false;
   const allowedSeats =
     override.billingComp && override.compSeats
@@ -77,7 +83,7 @@ export async function GET(request: NextRequest) {
     quotaBytes,
     memberCount: count ?? 0,
     allowedSeats,
-    betaOwner: beta.qualified,
+    betaOwner: betaOwnerQualified,
     betaPeriodEnabled,
     virtualPayment: process.env.BILLING_ACCEPT_LIVE_STORE !== 'true',
     currency: plan?.currency ?? 'usd',

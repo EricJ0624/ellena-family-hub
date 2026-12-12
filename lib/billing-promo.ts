@@ -2,6 +2,7 @@ import { randomBytes } from 'crypto';
 import { getSupabaseServerClient } from '@/lib/api-helpers';
 import type { AppId } from '@/lib/apps';
 import { getAppBetaQualification } from '@/lib/beta-testers';
+import { isSystemAdmin } from '@/lib/permissions';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -71,6 +72,12 @@ export async function ensureOwnerBetaPromoCode(input: {
   userId: string;
   groupId: string;
 }): Promise<{ code: string; notice: BillingPriceNotice }> {
+  // 시스템 관리자는 할인 발급 대상이 아님 (결제 없이 이용)
+  const sysAdmin = await isSystemAdmin(input.userId);
+  if (sysAdmin) {
+    throw new BillingMessageError('not_beta', '베타 자격이 없습니다.');
+  }
+
   const supabase = getSupabaseServerClient();
   const { data: group, error: groupError } = await supabase
     .from('groups')
@@ -87,6 +94,17 @@ export async function ensureOwnerBetaPromoCode(input: {
   const beta = await getAppBetaQualification(input.appId, input.userId);
   if (!beta.qualified) {
     throw new BillingMessageError('not_beta', '베타 자격이 없습니다.');
+  }
+
+  // 앱당 계정 1회 할인 제한: 이미 다른 그룹에 할인 사용 이력이 있으면 거부
+  const { data: otherRedemption } = await supabase
+    .from('billing_promo_redemptions')
+    .select('group_id')
+    .eq('app_id', input.appId)
+    .eq('user_id', input.userId)
+    .maybeSingle();
+  if (otherRedemption && otherRedemption.group_id !== input.groupId) {
+    throw new BillingMessageError('promo_already_used', '이 앱에서 이미 다른 그룹에 할인을 사용했습니다.');
   }
 
   const { data: existing, error: existingError } = await supabase
@@ -126,6 +144,12 @@ export async function redeemBetaPromoCode(input: {
   groupId: string;
   code: string;
 }): Promise<{ notice: BillingPriceNotice }> {
+  // 시스템 관리자는 할인 사용 대상이 아님 (결제 없이 이용)
+  const sysAdmin = await isSystemAdmin(input.userId);
+  if (sysAdmin) {
+    throw new BillingMessageError('not_beta', '베타 자격이 없습니다.');
+  }
+
   const supabase = getSupabaseServerClient();
   const { data: group, error: groupError } = await supabase
     .from('groups')
@@ -142,6 +166,17 @@ export async function redeemBetaPromoCode(input: {
   const beta = await getAppBetaQualification(input.appId, input.userId);
   if (!beta.qualified) {
     throw new BillingMessageError('not_beta', '베타 자격이 없습니다.');
+  }
+
+  // 앱당 계정 1회 할인 제한: 이미 다른 그룹에 할인 사용 이력이 있으면 거부
+  const { data: otherRedemption } = await supabase
+    .from('billing_promo_redemptions')
+    .select('group_id')
+    .eq('app_id', input.appId)
+    .eq('user_id', input.userId)
+    .maybeSingle();
+  if (otherRedemption && otherRedemption.group_id !== input.groupId) {
+    throw new BillingMessageError('promo_already_used', '이 앱에서 이미 다른 그룹에 할인을 사용했습니다.');
   }
 
   const normalized = input.code.trim().toUpperCase();

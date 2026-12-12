@@ -498,7 +498,8 @@ export default function OnboardingPage() {
       });
 
       if (createError) {
-        if (messageFromGroupCreateRpcError(createError.message) === 'GROUP_CREATE_BURST') {
+        const createRpcKind = messageFromGroupCreateRpcError(createError.message);
+        if (createRpcKind === 'GROUP_CREATE_BURST') {
           await redirectCreateFlowToChooseGroup(session.access_token, user.id, [], (groups) => {
             if (groups.length) {
               setUserGroups(groups);
@@ -506,6 +507,17 @@ export default function OnboardingPage() {
             }
           });
           setError(ot('error_create_burst'));
+          return;
+        }
+        if (createRpcKind === 'GROUP_BETA_LIMIT') {
+          // 이미 소유 그룹이 있으면 그 그룹 선택 화면으로
+          await redirectCreateFlowToChooseGroup(session.access_token, user.id, [], (groups) => {
+            if (groups.length) {
+              setUserGroups(groups);
+              setStep('choose-group');
+            }
+          });
+          setError(ot('error_beta_group_limit') ?? 'During the beta period, you can only own one group.');
           return;
         }
         throw createError;

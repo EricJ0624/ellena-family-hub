@@ -18,6 +18,7 @@ import {
 } from '@/lib/translations/memberManagement';
 import { normalizeGroupIdFromRpc } from '@/lib/validation';
 import { checkUserSuspendedInGroup, messageFromSuspendRpcError, suspendedPath } from '@/lib/account-suspend-access';
+import { messageFromGroupCreateRpcError } from '@/lib/group-create-rpc';
 import { sameGroupId } from '@/lib/group-id-resolve';
 import { CURRENT_APP_ID } from '@/lib/apps';
 import { isShortInviteCode, GROUP_SHORT_INVITE_ERROR } from '@/lib/group-short-invite';
@@ -87,7 +88,14 @@ const GroupSelector: React.FC = () => {
         app_id_param: CURRENT_APP_ID,
       });
 
-      if (createError) throw createError;
+      if (createError) {
+        const createRpcError = messageFromGroupCreateRpcError(createError.message);
+        if (createRpcError === 'GROUP_BETA_LIMIT') {
+          setError(ot('error_beta_group_limit') ?? 'During the beta period, you can only own one group.');
+          return;
+        }
+        throw createError;
+      }
 
       // 생성된 그룹 정보 조회
       const { data, error: fetchError } = await supabase
