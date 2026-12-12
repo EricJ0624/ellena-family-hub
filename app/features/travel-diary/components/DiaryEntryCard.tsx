@@ -37,6 +37,7 @@ import { DiaryPhotoCollage } from './DiaryPhotoCollage';
 import { DiaryPhotoFocusModal } from './DiaryPhotoFocusModal';
 import { DiaryPhotoGalleryModal } from './DiaryPhotoGalleryModal';
 import { DiaryPlaceMapPreview } from './DiaryPlaceMapPreview';
+import { FamilyLogShareMapImage } from '@/app/features/family-log/components/FamilyLogShareMapImage';
 import { FieldTrackRouteMap } from '@/app/features/travel-planner/components/FieldTrackRouteMap';
 import { FamilyAlbumPickerModal } from './FamilyAlbumPickerModal';
 import { useGroup } from '@/app/contexts/GroupContext';
@@ -154,7 +155,15 @@ type Props = {
   captureRef?: (el: HTMLDivElement | null) => void;
 };
 
-function FrameFit({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+function FrameFit({
+  enabled,
+  plain = false,
+  children,
+}: {
+  enabled: boolean;
+  plain?: boolean;
+  children: React.ReactNode;
+}) {
   const frameRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -182,6 +191,8 @@ function FrameFit({ enabled, children }: { enabled: boolean; children: React.Rea
   }, [enabled]);
 
   const scaled = enabled && scale < 0.995;
+
+  if (plain) return <>{children}</>;
 
   return (
     <div ref={frameRef} className={enabled ? 'min-h-0 flex-1 overflow-hidden' : 'contents'}>
@@ -989,6 +1000,7 @@ export function DiaryEntryCard({
   const viewMap = displayMap && includeMap;
   const showRatingBlock = Boolean(slot.source_kind) && (rating != null || isRevisit);
   const viewLeftMeta = selectedMoods.length > 0 || (viewMap && showRatingBlock);
+  const shareMapPhoto = shareCapture && Boolean(shareMapSrc);
   const expenseText = hasSavedExpense
     ? `${labels.expense_label} ${formatMoneyAmount(savedExpenseAmount, currencyCode, moneyLocale)}`
     : null;
@@ -1003,7 +1015,7 @@ export function DiaryEntryCard({
         diaryCardShellClass(themeOpts),
       ].join(' ')}
     >
-      <FrameFit enabled={fitFrame}>
+      <FrameFit enabled={fitFrame} plain={shareCapture}>
       {!isView && slot.source_id ? (
         <label className="block">
           <span className={['text-xs font-medium', labelMutedClass].join(' ')}>
@@ -1073,7 +1085,7 @@ export function DiaryEntryCard({
             </p>
           ) : null}
 
-          {viewLeftMeta || viewMap ? (
+          {viewLeftMeta || (viewMap && !shareCapture) || shareMapPhoto ? (
             <div className={`flex items-stretch gap-2${shareCapture ? '' : ' overflow-hidden'}${note.trim() ? ' mt-2' : ' mt-3'}`}>
               <div
                 className={[
@@ -1127,15 +1139,10 @@ export function DiaryEntryCard({
                   </>
                 ) : null}
               </div>
-              {viewMap ? (
-                shareCapture && shareMapSrc ? (
-                  <img
-                    src={shareMapSrc}
-                    alt=""
-                    draggable={false}
-                    className="h-24 min-w-0 flex-1 rounded-md border border-slate-200 object-cover"
-                  />
-                ) : shareCapture ? null : routeTrackId ? (
+              {shareMapPhoto && shareMapSrc ? (
+                <FamilyLogShareMapImage src={shareMapSrc} />
+              ) : viewMap && !shareCapture ? (
+                routeTrackId ? (
                   <FieldTrackRouteMap groupId={groupId} trackId={routeTrackId} />
                 ) : (
                   <DiaryPlaceMapPreview place={placeRef} sourceKind={slot.source_kind} />
